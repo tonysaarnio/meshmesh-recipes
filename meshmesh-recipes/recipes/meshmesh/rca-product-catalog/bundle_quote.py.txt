@@ -1,0 +1,41 @@
+"""Quote a static bundle via Place: root line + child lines + QuoteLineRelationship per component."""
+import json, datetime, sys
+sys.path.insert(0, '.')
+from rca_loader import Org
+org, root_sku, book_name, cur, method = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], (sys.argv[5] if len(sys.argv) > 5 else "System")
+o = Org(org)
+acct = o.query("SELECT Id FROM Account WHERE Name='MMTEST Account' LIMIT 1")[0]['Id']
+book = o.query("SELECT Id FROM Pricebook2 WHERE IsStandard=true" if book_name == "Standard Price Book" else f"SELECT Id FROM Pricebook2 WHERE Name='{book_name}'")[0]['Id']
+def pbe(pid):
+    r = o.query(f"SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry WHERE Pricebook2Id='{book}' AND Product2Id='{pid}' AND CurrencyIsoCode='{cur}' AND IsActive=true ORDER BY ProductSellingModel.SellingModelType LIMIT 1")
+    if not r: raise SystemExit(f"no {cur} PBE in {book_name} for {pid}")
+    return r[0]
+root = o.query(f"SELECT Id FROM Product2 WHERE StockKeepingUnit='{root_sku}'")[0]['Id']
+comps = o.query(f"SELECT Id, ChildProductId, Quantity, DoesBundlePriceIncludeChild, ProductRelationshipTypeId FROM ProductRelatedComponent WHERE ParentProductId='{root}' AND ChildProductId != null ORDER BY Sequence")
+today = datetime.date.today().isoformat()
+rp = pbe(root)
+recs = [{"referenceId": "q", "record": {"attributes": {"type": "Quote", "method": "POST"}, "Name": f"MMTEST Bundle Quote {root_sku} {book_name} {cur}",
+         "QuoteAccountId": acct, "CurrencyIsoCode": cur, "Pricebook2Id": book}},
+        {"referenceId": "root", "record": {"attributes": {"type": "QuoteLineItem", "method": "POST"}, "QuoteId": "@{q.id}",
+         "Product2Id": root, "PricebookEntryId": rp['Id'], "Quantity": 1, "StartDate": today}}]
+for i, c in enumerate(comps):
+    cp = pbe(c['ChildProductId'])
+    recs.append({"referenceId": f"c{i}", "record": {"attributes": {"type": "QuoteLineItem", "method": "POST"}, "QuoteId": "@{q.id}",
+                 "Product2Id": c['ChildProductId'], "PricebookEntryId": cp['Id'], "Quantity": c['Quantity'], "StartDate": today}})
+    recs.append({"referenceId": f"r{i}", "record": {"attributes": {"type": "QuoteLineRelationship", "method": "POST"},
+                 "MainQuoteLineId": "@{root.id}", "AssociatedQuoteLineId": f"@{{c{i}.id}}",
+                 "ProductRelatedComponentId": c['Id'], "ProductRelationshipTypeId": c['ProductRelationshipTypeId'],
+                 "AssociatedQuoteLinePricing": "IncludedInBundlePrice" if c['DoesBundlePriceIncludeChild'] else "NotIncludedInBundlePrice",
+                 "AssociatedQuantScaleMethod": "Proportional"}})
+body = {"pricingPref": "System", "configurationPref": {"configurationMethod": method}, "graph": {"graphId": "bundle", "records": recs}}
+try:
+    r = o.rest("POST", "connect/rev/sales-transaction/actions/place", body)
+except RuntimeError as e:
+    print("ERR", str(e)[:1500]); sys.exit(1)
+qid = r.get('salesTransactionId')
+lines = o.query(f"SELECT Id, Product2.StockKeepingUnit, Quantity, ListPrice, TotalPrice FROM QuoteLineItem WHERE QuoteId='{qid}'")
+rels = o.query(f"SELECT MainQuoteLine.Product2.StockKeepingUnit, AssociatedQuoteLine.Product2.StockKeepingUnit FROM QuoteLineRelationship WHERE MainQuoteLine.QuoteId='{qid}'")
+q = o.query(f"SELECT TotalPrice, GrandTotal FROM Quote WHERE Id='{qid}'")[0]
+print(json.dumps({"isSuccess": r.get('isSuccess'), "quoteId": qid, "quoteTotal": q,
+  "lines": [(l['Product2']['StockKeepingUnit'], l['Quantity'], l['ListPrice'], l['TotalPrice']) for l in lines],
+  "relationships": [(x['MainQuoteLine']['Product2']['StockKeepingUnit'], x['AssociatedQuoteLine']['Product2']['StockKeepingUnit']) for x in rels]}, indent=1, default=str))

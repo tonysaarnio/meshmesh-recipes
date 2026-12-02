@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Edit inside the retrieved GenAiPlannerBundle for the Revenue Insight Agent
+  (genAiPlannerBundles/<PLANNER_BUNDLE_NAME>/<PLANNER_BUNDLE_NAME>.genAiPlannerBundle).
+
+  Find the <localActions> block whose developerName starts with CreateRenewalQuote_ (inside the
+  "Expiring Assets and Renewal" topic) and change ONLY <description> and <invocationTarget> as below.
+  Keep every other element (developerName, localDeveloperName, source, masterLabel...) unchanged.
+
+  Also replace the action's output/schema.json with create-renewal-quote-output-schema.json
+  (adds asIsRenewalQuoteId). Leave input/schema.json unchanged: the wrapper flow accepts the same inputs.
+
+  The agent must be DEACTIVATED in Agentforce Builder before deploying, then reactivated
+  ("Ignore & Activate" past the generic Data Library / channels / Slack / escalation warnings).
+-->
+<localActions>
+    <fullName>CreateRenewalQuote_{{SUFFIX}}</fullName>
+    <description>Creates TWO renewal quotes for the given eligible, renewable asset IDs in one call: an as-is auto-renewal quote (asIsRenewalQuoteId, no revenue recommendations) and an AI-generated quote with revenue recommendations (renewalQuoteId, quantity and promotion insights).</description>
+    <developerName>CreateRenewalQuote_{{SUFFIX}}</developerName>
+    <invocationTarget>RI_Create_AsIs_And_AI_Renewal_Quotes</invocationTarget>
+    <invocationTargetType>flow</invocationTargetType>
+    <isConfirmationRequired>false</isConfirmationRequired>
+    <isIncludeInProgressIndicator>true</isIncludeInProgressIndicator>
+    <localDeveloperName>CreateRenewalQuote</localDeveloperName>
+    <masterLabel>Create Renewal Quote</masterLabel>
+    <progressIndicatorMessage>Creating renewal quote...</progressIndicatorMessage>
+    <source>quotingAI__CreateRenewalQuote</source>
+</localActions>

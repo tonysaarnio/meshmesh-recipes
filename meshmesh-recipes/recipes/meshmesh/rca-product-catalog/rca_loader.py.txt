@@ -1,0 +1,414 @@
+"""Validate and load an RCA product workbook into a target org.
+
+usage: python3 rca_loader.py <org_alias> <workbook.xlsx> [--conflict skip|update|abort] [--validate-only]
+"""
+import json, subprocess, sys, urllib.request, urllib.parse, urllib.error, argparse
+import pandas as pd
+
+API = "v66.0"
+
+
+class Org:
+    """REST calls go through the org's authenticated Salesforce connection (no raw tokens handled)."""
+
+    def __init__(self, alias):
+        self.alias = alias
+
+    def rest(self, method, path, body=None):
+        import tempfile, os, re
+        url = path if path.startswith("/services") else f"/services/data/{API}/{path.lstrip('/')}"
+        cmd = ["sf", "api", "request", "rest", url, "--target-org", self.alias, "-X", method, "-i",
+               "-H", "Content-Type:application/json"]
+        tmp = None
+        if body is not None:
+            tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+            json.dump(body, tmp); tmp.close()
+            cmd += ["-b", "@" + tmp.name]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if tmp:
+            os.unlink(tmp.name)
+        out = p.stdout
+        m = re.search(r"HTTP/[\d.]+ (\d{3})", out)
+        code = int(m.group(1)) if m else 0
+        bodytxt = out.split("\n\n", 1)[1].strip() if "\n\n" in out else out.strip()
+        j = bodytxt.find("{"); k = bodytxt.find("[")
+        starts = [x for x in (j, k) if x >= 0]
+        bodytxt = bodytxt[min(starts):] if starts else ""
+        if not (200 <= code < 300):
+            raise RuntimeError(f"{method} {url} -> {code}: {(bodytxt or p.stderr)[:2000]}")
+        return json.loads(bodytxt) if bodytxt else {}
+
+    def query(self, soql):
+        res = self.rest("GET", "query?q=" + urllib.parse.quote(soql))
+        recs = res["records"]
+        while not res["done"]:
+            res = self.rest("GET", res["nextRecordsUrl"]); recs += res["records"]
+        return recs
+
+    def create(self, sobj, rows):
+        """Insert rows (allOrNone=false). Returns list of (row, id or None, errors)."""
+        out = []
+        for i in range(0, len(rows), 200):
+            chunk = rows[i:i + 200]
+            res = self.rest("POST", "composite/sobjects", {"allOrNone": False, "records": [
+                dict(r, attributes={"type": sobj}) for r in chunk]})
+            out += [(r, x.get("id") if x["success"] else None, x.get("errors")) for r, x in zip(chunk, res)]
+        return out
+
+    def update(self, sobj, rows):
+        out = []
+        for i in range(0, len(rows), 200):
+            chunk = rows[i:i + 200]
+            res = self.rest("PATCH", "composite/sobjects", {"allOrNone": False, "records": [
+                dict(r, attributes={"type": sobj}) for r in chunk]})
+            out += [(r, x.get("id") if x["success"] else None, x.get("errors")) for r, x in zip(chunk, res)]
+        return out
+
+
+def ids_in(vals):
+    return ",".join("'" + str(v).replace("'", "\\'") + "'" for v in vals) or "''"
+
+
+def b(v, default=False):
+    if v is None or (isinstance(v, float) and pd.isna(v)) or v == "":
+        return default
+    return str(v).strip().upper() in ("TRUE", "1", "YES", "Y")
+
+
+def s(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return None
+    v = str(v).strip()
+    return v or None
+
+
+def read_wb(path):
+    sheets = {}
+    for name in ["Products", "SellingModelOptions", "PriceBookEntries", "BundleComponents", "CatalogPlacement"]:
+        try:
+            df = pd.read_excel(path, sheet_name=name, skiprows=[1], dtype=object)
+        except ValueError:
+            df = pd.DataFrame()
+        df = df.dropna(how="all")
+        sheets[name] = [{k: (None if (isinstance(v, float) and pd.isna(v)) else v) for k, v in r.items()}
+                        for r in df.to_dict("records")]
+    return sheets
+
+
+# ---------------------------------------------------------------- validation
+def validate(org, wb):
+    errs, warns = [], []
+    P, M, E, C, K = (wb[k] for k in ["Products", "SellingModelOptions", "PriceBookEntries", "BundleComponents", "CatalogPlacement"])
+    skus = [s(p.get("StockKeepingUnit")) for p in P]
+    for i, p in enumerate(P, 3):
+        for f in ["StockKeepingUnit", "Name", "ProductCode", "Type"]:
+            if not s(p.get(f)):
+                errs.append(f"Products row {i}: {f} is required")
+        if s(p.get("Type")) and s(p.get("Type")) not in ("Simple", "Bundle"):
+            errs.append(f"Products row {i}: Type must be Simple or Bundle")
+        if str(p.get("StockKeepingUnit", "")).startswith("EXAMPLE-"):
+            errs.append(f"Products row {i}: delete EXAMPLE- rows before loading")
+    dup = {x for x in skus if x and skus.count(x) > 1}
+    if dup:
+        errs.append(f"Products: duplicate SKUs {sorted(dup)}")
+    skuset = set(skus)
+    types = {s(p["StockKeepingUnit"]): s(p.get("Type")) for p in P}
+
+    models = {m["Name"]: m for m in org.query("SELECT Id, Name, SellingModelType, Status FROM ProductSellingModel")}
+    fam = org.rest("GET", "sobjects/Product2/describe")
+    fams = {p["value"] for f in fam["fields"] if f["name"] == "Family" for p in f["picklistValues"] if p["active"]}
+    for i, p in enumerate(P, 3):
+        if s(p.get("Family")) and s(p.get("Family")) not in fams:
+            warns.append(f"Products row {i}: Family '{p['Family']}' is not in the org picklist (stored, but hidden in the UI). Add it to the Product Family picklist or map it.")
+
+    defaults, psmo = {}, set()
+    for i, m in enumerate(M, 3):
+        k = s(m.get("StockKeepingUnit"))
+        if k not in skuset:
+            errs.append(f"SellingModelOptions row {i}: SKU {k} not in Products")
+        name = s(m.get("SellingModelName"))
+        if name not in models:
+            warns.append(f"SellingModelOptions row {i}: selling model '{name}' not in org - will be created ({m.get('SellingModelType')})")
+        elif models[name]["Status"] != "Active":
+            errs.append(f"SellingModelOptions row {i}: selling model '{name}' is {models[name]['Status']}, must be Active")
+        elif s(m.get("SellingModelType")) and models[name]["SellingModelType"] != s(m.get("SellingModelType")):
+            errs.append(f"SellingModelOptions row {i}: '{name}' is {models[name]['SellingModelType']} in org, sheet says {m.get('SellingModelType')}")
+        if b(m.get("IsDefault")):
+            defaults[k] = defaults.get(k, 0) + 1
+        psmo.add((k, name))
+    for k, n in defaults.items():
+        if n > 1:
+            errs.append(f"SellingModelOptions: {k} has {n} IsDefault rows (max 1)")
+    for k in skuset:
+        if not any(x[0] == k for x in psmo):
+            errs.append(f"{k}: no SellingModelOptions row - product would not be quotable")
+
+    curr = {c["IsoCode"] for c in org.query("SELECT IsoCode FROM CurrencyType WHERE IsActive=true")} \
+        if "CurrencyType" in [x["name"] for x in org.rest("GET", "sobjects")["sobjects"]] else None
+    std = {}
+    priced = set()
+    for i, e in enumerate(E, 3):
+        k, name, book, cur = s(e.get("StockKeepingUnit")), s(e.get("SellingModelName")), s(e.get("PriceBookName")), s(e.get("CurrencyIsoCode"))
+        if (k, name) not in psmo:
+            errs.append(f"PriceBookEntries row {i}: {k}/{name} has no SellingModelOptions row")
+        if e.get("UnitPrice") is None:
+            errs.append(f"PriceBookEntries row {i}: UnitPrice required")
+        if curr is not None and cur not in curr:
+            errs.append(f"PriceBookEntries row {i}: currency {cur} not active in org")
+        if book == "Standard Price Book":
+            std[(k, name, cur)] = True
+        priced.add((k, book))
+    for i, e in enumerate(E, 3):
+        k, name, book, cur = s(e.get("StockKeepingUnit")), s(e.get("SellingModelName")), s(e.get("PriceBookName")), s(e.get("CurrencyIsoCode"))
+        if book != "Standard Price Book" and (k, name, cur) not in std:
+            errs.append(f"PriceBookEntries row {i}: custom-book entry needs a Standard Price Book entry for {k}/{name}/{cur}")
+    for k, name in psmo:
+        if (k, name, ) and not any(x[0] == k and x[1] == name for x in std):
+            errs.append(f"{k}/{name}: no Standard Price Book entry")
+
+    for i, c in enumerate(C, 3):
+        par, ch = s(c.get("ParentSKU")), s(c.get("ChildSKU"))
+        if types.get(par) != "Bundle":
+            errs.append(f"BundleComponents row {i}: parent {par} is not a Bundle in Products")
+        if ch not in skuset:
+            errs.append(f"BundleComponents row {i}: child {ch} not in Products")
+        elif types.get(ch) == "Bundle":
+            warns.append(f"BundleComponents row {i}: child {ch} is a bundle (nested bundle)")
+        try:
+            if int(c.get("Quantity")) < 1:
+                raise ValueError
+        except Exception:
+            errs.append(f"BundleComponents row {i}: Quantity must be a whole number >= 1")
+        for (pk, book) in [x for x in priced if x[0] == par]:
+            if (ch, book) not in priced:
+                errs.append(f"BundleComponents row {i}: child {ch} is not priced in '{book}' like its bundle")
+
+    codes = {}
+    for i, k in enumerate(K, 3):
+        code, parent = s(k.get("CategoryCode")), s(k.get("ParentCategoryCode"))
+        if code and parent and code == parent:
+            errs.append(f"CatalogPlacement row {i}: category {code} cannot be its own parent")
+        if code:
+            prev = codes.setdefault(code, (s(k.get("CatalogCode")), parent))
+            if prev != (s(k.get("CatalogCode")), parent):
+                errs.append(f"CatalogPlacement row {i}: category code {code} reused with a different catalog/parent - codes must be unique across levels and catalogs")
+        if s(k.get("StockKeepingUnit")) not in skuset:
+            errs.append(f"CatalogPlacement row {i}: SKU not in Products")
+    return errs, warns
+
+
+# ---------------------------------------------------------------- load
+def load(org, wb, conflict="skip"):
+    log = {"created": {}, "updated": {}, "skipped": [], "errors": []}
+
+    def rec(kind, sobj, res):
+        for r, i, e in res:
+            if i:
+                log[kind].setdefault(sobj, []).append(i)
+            else:
+                log["errors"].append({"object": sobj, "row": r, "errors": e})
+
+    P, M, E, C, K = (wb[k] for k in ["Products", "SellingModelOptions", "PriceBookEntries", "BundleComponents", "CatalogPlacement"])
+    skus = [s(p["StockKeepingUnit"]) for p in P]
+    existing = {r["StockKeepingUnit"]: r for r in org.query(
+        f"SELECT Id, StockKeepingUnit, Type FROM Product2 WHERE StockKeepingUnit IN ({ids_in(skus)})")}
+    if existing and conflict == "abort":
+        raise SystemExit(f"ABORT: SKUs already exist: {sorted(existing)}")
+
+    # 1. Product2
+    ins, upd = [], []
+    for p in P:
+        k = s(p["StockKeepingUnit"])
+        row = {"Name": s(p["Name"]), "ProductCode": s(p["ProductCode"]), "StockKeepingUnit": k,
+               "Description": s(p.get("Description")), "Family": s(p.get("Family")),
+               "IsActive": b(p.get("IsActive"), True), "IsAssetizable": b(p.get("IsAssetizable"), True),
+               "QuantityUnitOfMeasure": s(p.get("QuantityUnitOfMeasure")), "DisplayUrl": s(p.get("DisplayUrl"))}
+        if s(p.get("AvailabilityDate")):
+            row["AvailabilityDate"] = str(p["AvailabilityDate"])[:10]
+        row = {a: v for a, v in row.items() if v is not None}
+        if k in existing:
+            if conflict == "update":
+                upd.append(dict(row, Id=existing[k]["Id"]))
+            else:
+                log["skipped"].append(k)
+            continue
+        if s(p["Type"]) == "Bundle":
+            row.update(Type="Bundle", ConfigureDuringSale="NotAllowed")
+        ins.append(row)
+    rec("created", "Product2", org.create("Product2", ins))
+    rec("updated", "Product2", org.update("Product2", upd))
+    prod = {r["StockKeepingUnit"]: r["Id"] for r in org.query(
+        f"SELECT Id, StockKeepingUnit FROM Product2 WHERE StockKeepingUnit IN ({ids_in(skus)})")}
+    skip = set(log["skipped"])
+
+    # 2. selling models (create missing) + PSMO
+    models = {m["Name"]: m for m in org.query("SELECT Id, Name, SellingModelType FROM ProductSellingModel")}
+    new_models = {}
+    for m in M:
+        n = s(m["SellingModelName"])
+        if n not in models and n not in new_models:
+            t = s(m["SellingModelType"])
+            new_models[n] = {"Name": n, "SellingModelType": t, "Status": "Active"}
+            if t != "OneTime":
+                new_models[n].update(PricingTerm=1, PricingTermUnit=s(m.get("PricingTermUnit")) or "Months")
+    if new_models:
+        rec("created", "ProductSellingModel", org.create("ProductSellingModel", list(new_models.values())))
+        models = {m["Name"]: m for m in org.query("SELECT Id, Name, SellingModelType FROM ProductSellingModel")}
+    pp = org.query("SELECT Id, Name FROM ProrationPolicy ORDER BY CreatedDate LIMIT 1")
+    pp = pp[0]["Id"] if pp else None
+    have = {(r["Product2Id"], r["ProductSellingModelId"]) for r in org.query(
+        f"SELECT Product2Id, ProductSellingModelId FROM ProductSellingModelOption WHERE Product2Id IN ({ids_in(prod.values())})")}
+    rows = []
+    for m in M:
+        k, n = s(m["StockKeepingUnit"]), s(m["SellingModelName"])
+        if k in skip or k not in prod:
+            continue
+        pid, mid = prod[k], models[n]["Id"]
+        if (pid, mid) in have:
+            continue
+        r = {"Product2Id": pid, "ProductSellingModelId": mid, "IsDefault": b(m.get("IsDefault"))}
+        if models[n]["SellingModelType"] != "OneTime" and pp:
+            r["ProrationPolicyId"] = pp
+        rows.append(r)
+    rec("created", "ProductSellingModelOption", org.create("ProductSellingModelOption", rows))
+
+    # 3. price books
+    books = {r["Name"]: r for r in org.query("SELECT Id, Name, IsStandard FROM Pricebook2")}
+    std_id = next(r["Id"] for r in books.values() if r["IsStandard"])
+    books["Standard Price Book"] = {"Id": std_id, "IsStandard": True}
+    new_books = sorted({s(e["PriceBookName"]) for e in E} - set(books))
+    if new_books:
+        rec("created", "Pricebook2", org.create("Pricebook2", [{"Name": n, "IsActive": True} for n in new_books]))
+        books.update({r["Name"]: r for r in org.query("SELECT Id, Name, IsStandard FROM Pricebook2")})
+
+    # 4. PBEs (standard first)
+    multicur = any(s(e.get("CurrencyIsoCode")) for e in E)
+    cur_sel = ", CurrencyIsoCode" if multicur else ""
+    have = {}
+    for r in org.query(f"SELECT Id, Product2Id, Pricebook2Id, ProductSellingModelId{cur_sel} FROM PricebookEntry "
+                       f"WHERE Product2Id IN ({ids_in(prod.values())})"):
+        have[(r["Product2Id"], r["Pricebook2Id"], r["ProductSellingModelId"], r.get("CurrencyIsoCode"))] = r["Id"]
+    for std_pass in (True, False):
+        ins, upd = [], []
+        for e in E:
+            k = s(e["StockKeepingUnit"])
+            if k in skip or k not in prod:
+                continue
+            bk = books[s(e["PriceBookName"])]
+            if bool(bk.get("IsStandard")) != std_pass:
+                continue
+            cur = s(e.get("CurrencyIsoCode")) if multicur else None
+            key = (prod[k], bk["Id"], models[s(e["SellingModelName"])]["Id"], cur)
+            r = {"UnitPrice": float(e["UnitPrice"]), "IsActive": b(e.get("IsActive"), True)}
+            if key in have:
+                if conflict == "update":
+                    upd.append(dict(r, Id=have[key]))
+                continue
+            r.update(Product2Id=key[0], Pricebook2Id=key[1], ProductSellingModelId=key[2], UseStandardPrice=False)
+            if cur:
+                r["CurrencyIsoCode"] = cur
+            ins.append(r)
+        rec("created", "PricebookEntry", org.create("PricebookEntry", ins))
+        rec("updated", "PricebookEntry", org.update("PricebookEntry", upd))
+
+    # 5. static bundle components
+    if C:
+        rt = org.query("SELECT Id FROM ProductRelationshipType WHERE AssociatedProductRoleCat='BundleComponent' AND MainProductRoleCat='Bundle' LIMIT 1")[0]["Id"]
+        have = {(r["ParentProductId"], r["ChildProductId"]) for r in org.query(
+            f"SELECT ParentProductId, ChildProductId FROM ProductRelatedComponent WHERE ParentProductId IN ({ids_in(prod.values())})")}
+        rows = []
+        for c in C:
+            par, ch = s(c["ParentSKU"]), s(c["ChildSKU"])
+            if par in skip or (prod.get(par), prod.get(ch)) in have:
+                continue
+            r = {"ParentProductId": prod[par], "ChildProductId": prod[ch], "ProductRelationshipTypeId": rt,
+                 "Quantity": int(c["Quantity"]), "IsDefaultComponent": True, "IsComponentRequired": True,
+                 "IsQuantityEditable": False, "DoesBundlePriceIncludeChild": b(c.get("DoesBundlePriceIncludeChild"))}
+            if c.get("Sequence") is not None:
+                r["Sequence"] = int(c["Sequence"])
+            rows.append(r)
+        rec("created", "ProductRelatedComponent", org.create("ProductRelatedComponent", rows))
+
+    # 6. catalog placement
+    if K:
+        cats = {r["Code"]: r["Id"] for r in org.query("SELECT Id, Code FROM ProductCatalog WHERE Code != null")}
+        new = {}
+        for k in K:
+            code = s(k["CatalogCode"])
+            if code not in cats and code not in new:
+                new[code] = {"Name": s(k.get("CatalogName")) or code, "Code": code}
+        if new:
+            rec("created", "ProductCatalog", org.create("ProductCatalog", list(new.values())))
+            cats = {r["Code"]: r["Id"] for r in org.query("SELECT Id, Code FROM ProductCatalog WHERE Code != null")}
+        pcs = {r["Code"]: r["Id"] for r in org.query("SELECT Id, Code FROM ProductCategory WHERE Code != null")}
+        pending = {}
+        for k in K:
+            code = s(k["CategoryCode"])
+            if code not in pcs:
+                pending[code] = k
+        while pending:  # parents first
+            ready = {c: k for c, k in pending.items() if not s(k.get("ParentCategoryCode")) or s(k["ParentCategoryCode"]) in pcs}
+            if not ready:
+                log["errors"].append({"object": "ProductCategory", "errors": f"unresolvable parents {list(pending)}"}); break
+            rows = []
+            for c, k in ready.items():
+                r = {"Name": s(k.get("CategoryName")) or c, "Code": c, "CatalogId": cats[s(k["CatalogCode"])]}
+                if s(k.get("ParentCategoryCode")):
+                    r["ParentCategoryId"] = pcs[s(k["ParentCategoryCode"])]
+                rows.append(r)
+            rec("created", "ProductCategory", org.create("ProductCategory", rows))
+            pcs = {r["Code"]: r["Id"] for r in org.query("SELECT Id, Code FROM ProductCategory WHERE Code != null")}
+            for c in ready:
+                pending.pop(c)
+        have = {(r["ProductCategoryId"], r["ProductId"]) for r in org.query(
+            f"SELECT ProductCategoryId, ProductId FROM ProductCategoryProduct WHERE ProductId IN ({ids_in(prod.values())})")}
+        rows = []
+        for k in K:
+            sk = s(k["StockKeepingUnit"])
+            key = (pcs.get(s(k["CategoryCode"])), prod.get(sk))
+            if sk in skip or key in have or None in key:
+                continue
+            rows.append({"ProductCategoryId": key[0], "ProductId": key[1], "IsPrimaryCategory": b(k.get("IsPrimaryCategory"))})
+        rec("created", "ProductCategoryProduct", org.create("ProductCategoryProduct", rows))
+    return log
+
+
+# ---------------------------------------------------------------- post-load refresh
+def refresh(org, tables=("Price_Book_Entry_Decision_Table_v2", "Bundle_Based_Adjustment_Decision_Table",
+                         "Derived_Pricing_Entries_Decision_Table")):
+    active = {r["DeveloperName"] for r in org.query("SELECT DeveloperName FROM DecisionTable WHERE Status='Active'")}
+    out = {}
+    for t in tables:
+        if t not in active:
+            out[t] = "not active - skipped"; continue
+        try:
+            r = org.rest("POST", "actions/standard/refreshDecisionTable",
+                         {"inputs": [{"decisionTableApiName": t, "isDecisionTableIncremental": False}]})
+            out[t] = "ok" if r and r[0].get("isSuccess") else r
+        except RuntimeError as e:
+            out[t] = str(e)
+    try:
+        out["searchIndex"] = org.rest("POST", "connect/pcm/index/deploy",
+                                      {"snapshot": {"activationType": "IMMEDIATE"}, "buildType": "FULL"})
+    except RuntimeError as e:
+        out["searchIndex"] = str(e)
+    return out
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("org"); ap.add_argument("workbook")
+    ap.add_argument("--conflict", default="skip", choices=["skip", "update", "abort"])
+    ap.add_argument("--validate-only", action="store_true")
+    ap.add_argument("--no-refresh", action="store_true")
+    a = ap.parse_args()
+    org = Org(a.org)
+    wb = read_wb(a.workbook)
+    errs, warns = validate(org, wb)
+    print(json.dumps({"errors": errs, "warnings": warns}, indent=1))
+    if errs or a.validate_only:
+        sys.exit(1 if errs else 0)
+    log = load(org, wb, a.conflict)
+    print(json.dumps({k: (v if k != "created" else {o: len(i) for o, i in v.items()}) for k, v in log.items()}, indent=1, default=str))
+    if not a.no_refresh:
+        print(json.dumps(refresh(org), indent=1, default=str))

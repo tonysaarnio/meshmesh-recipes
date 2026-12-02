@@ -1,0 +1,139 @@
+"""Build the RCA product catalog Excel template (and optionally a filled test workbook)."""
+import sys
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.utils import get_column_letter
+
+REQ = PatternFill("solid", fgColor="0176D3")
+OPT = PatternFill("solid", fgColor="5C5C5C")
+WHITE = Font(bold=True, color="FFFFFF")
+
+SHEETS = {
+    "Products": [
+        ("StockKeepingUnit", True, "Unique product key. Used to upsert and to link all other sheets."),
+        ("Name", True, "Product name shown in quotes."),
+        ("ProductCode", True, "Product code (often = SKU)."),
+        ("Type", True, "Simple or Bundle. CANNOT be changed after creation. Bundles are loaded as static (fixed) bundles."),
+        ("Description", False, ""),
+        ("Family", False, "Must be a value in the org's Product Family picklist (see Lists)."),
+        ("IsActive", True, "TRUE to make the product sellable."),
+        ("IsAssetizable", True, "TRUE if the sale should create an asset (renew/amend/cancel). On a bundle, applies to all children."),
+        ("QuantityUnitOfMeasure", False, "e.g. Each"),
+        ("DisplayUrl", False, "Image URL"),
+        ("AvailabilityDate", False, "YYYY-MM-DD (informational)"),
+    ],
+    "SellingModelOptions": [
+        ("StockKeepingUnit", True, "Product SKU from Products sheet."),
+        ("SellingModelName", True, "Name of an Active Product Selling Model in the target org (see Lists)."),
+        ("SellingModelType", True, "OneTime, TermDefined or Evergreen."),
+        ("IsDefault", True, "TRUE on at most one row per SKU."),
+    ],
+    "PriceBookEntries": [
+        ("StockKeepingUnit", True, "Product SKU."),
+        ("SellingModelName", True, "Must match a SellingModelOptions row for this SKU."),
+        ("PriceBookName", True, "'Standard Price Book' or a custom book name. A Standard row is required for every SKU/model/currency used in a custom book."),
+        ("CurrencyIsoCode", True, "Active currency ISO code (multi-currency orgs). Use the corporate currency in single-currency orgs."),
+        ("UnitPrice", True, "List price per pricing term unit (e.g. per year for Term Annual)."),
+        ("IsActive", True, "TRUE"),
+    ],
+    "BundleComponents": [
+        ("ParentSKU", True, "SKU of a product with Type = Bundle."),
+        ("ChildSKU", True, "SKU of a Simple product (must also be priced in the same price book)."),
+        ("Quantity", True, "Whole number >= 1."),
+        ("Sequence", False, "Display order."),
+        ("DoesBundlePriceIncludeChild", False, "TRUE if the bundle price already includes this child (child priced at 0)."),
+    ],
+    "CatalogPlacement": [
+        ("StockKeepingUnit", True, "Product SKU."),
+        ("CatalogCode", True, "Existing or new catalog code."),
+        ("CatalogName", False, "Required when the catalog is new."),
+        ("CategoryCode", True, "Unique across ALL levels and catalogs."),
+        ("CategoryName", False, "Required when the category is new."),
+        ("ParentCategoryCode", False, "Blank for a top-level category. Must not equal CategoryCode."),
+        ("IsPrimaryCategory", False, "TRUE/FALSE"),
+    ],
+}
+
+INSTRUCTIONS = [
+    "Revenue Cloud Advanced - Product Catalog Load Template",
+    "",
+    "Blue headers = required, grey headers = optional. Delete the EXAMPLE- rows before uploading.",
+    "Sheets are loaded in this order: Products > SellingModelOptions > PriceBookEntries > BundleComponents > CatalogPlacement.",
+    "",
+    "Rules",
+    "1. StockKeepingUnit is the key that links every sheet. It must be unique.",
+    "2. Type cannot be changed after a product is created. Choose Simple or Bundle carefully.",
+    "3. Every product needs at least one SellingModelOptions row and one Standard Price Book entry per selling model (and per currency) to be quotable.",
+    "4. A PriceBookEntries row's selling model cannot be changed after load - delete and re-create instead.",
+    "5. Bundles are static (fixed kits): every child is always included at the given Quantity; buyers cannot change it.",
+    "6. Every bundle child must be priced in the same price book(s) as its bundle.",
+    "7. CatalogPlacement is optional. Category codes must be unique across levels and catalogs.",
+    "8. Family values must exist in the target org's Product Family picklist (add them first if not).",
+    "9. Products marked 'sold only with other products' cannot be placed in a category.",
+    "",
+    "Valid values for dropdowns are on the Lists sheet (refreshed from the target org when the template is generated).",
+]
+
+
+def build(path, lists, rows=None):
+    wb = Workbook()
+    ins = wb.active
+    ins.title = "Instructions"
+    for i, line in enumerate(INSTRUCTIONS, 1):
+        c = ins.cell(row=i, column=1, value=line)
+        if i == 1:
+            c.font = Font(bold=True, size=14)
+        elif line in ("Rules",):
+            c.font = Font(bold=True)
+    ins.column_dimensions["A"].width = 130
+
+    lst = wb.create_sheet("Lists")
+    list_cols = {}
+    for ci, (name, vals) in enumerate(lists.items(), 1):
+        lst.cell(row=1, column=ci, value=name).font = Font(bold=True)
+        for ri, v in enumerate(vals, 2):
+            lst.cell(row=ri, column=ci, value=v)
+        col = get_column_letter(ci)
+        list_cols[name] = f"Lists!${col}$2:${col}${max(2, len(vals) + 1)}"
+        lst.column_dimensions[col].width = 28
+
+    validations = {
+        "Type": "Types", "Family": "Families", "SellingModelName": "SellingModels",
+        "SellingModelType": "SellingModelTypes", "CurrencyIsoCode": "Currencies",
+        "PriceBookName": "PriceBooks", "IsActive": "Booleans", "IsAssetizable": "Booleans",
+        "IsDefault": "Booleans", "DoesBundlePriceIncludeChild": "Booleans", "IsPrimaryCategory": "Booleans",
+        "QuantityUnitOfMeasure": "UnitsOfMeasure",
+    }
+    for sheet, cols in SHEETS.items():
+        ws = wb.create_sheet(sheet)
+        for ci, (name, req, note) in enumerate(cols, 1):
+            c = ws.cell(row=1, column=ci, value=name)
+            c.fill = REQ if req else OPT
+            c.font = WHITE
+            c.alignment = Alignment(horizontal="center")
+            n = ws.cell(row=2, column=ci, value=note)
+            n.font = Font(italic=True, color="5C5C5C", size=9)
+            n.alignment = Alignment(wrap_text=True, vertical="top")
+            ws.column_dimensions[get_column_letter(ci)].width = max(18, len(name) + 4)
+            key = validations.get(name)
+            if key and key in list_cols:
+                dv = DataValidation(type="list", formula1=list_cols[key], allow_blank=not req)
+                if key == "PriceBooks":
+                    dv.showErrorMessage = False  # allow new custom book names
+                ws.add_data_validation(dv)
+                dv.add(f"{get_column_letter(ci)}3:{get_column_letter(ci)}2000")
+        ws.row_dimensions[2].height = 60
+        ws.freeze_panes = "A3"
+        for r in (rows or {}).get(sheet, []):
+            ws.append([r.get(name) for name, _, _ in cols])
+    lst.sheet_state = "hidden"
+    wb.move_sheet("Lists", offset=len(wb.sheetnames))
+    wb.save(path)
+
+
+if __name__ == "__main__":
+    import json
+    cfg = json.load(open(sys.argv[1]))
+    build(cfg["out"], cfg["lists"], cfg.get("rows"))
+    print("wrote", cfg["out"])

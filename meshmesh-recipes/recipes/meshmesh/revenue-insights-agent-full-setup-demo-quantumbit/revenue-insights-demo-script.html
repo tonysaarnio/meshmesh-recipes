@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revenue Insights Demo Script</title>
+<script src="https://assets.meshmesh.io/system/tailwindcss-browser-4.js"></script>
+<style type="text/tailwindcss">
+@theme {
+  --color-primary: #0176D3; --color-primary-hover: #066AFE; --color-navy: #001E5B; --color-electric: #066AFE; --color-cloud: #00B3FF;
+  --color-page: #EEF5FD; --color-surface: #FFFFFF; --color-ink: #181818; --color-muted: #5C5C5C; --color-line: #E5E5E5;
+  --color-success: #06A59A; --color-warning: #DA9F01; --color-danger: #B60554;
+}
+</style>
+</head>
+<body class="bg-page text-ink text-base leading-relaxed">
+
+<header class="bg-linear-135 from-navy via-[#022AC0] to-electric text-white">
+  <div class="max-w-[1100px] mx-auto px-6 pt-12 pb-20">
+    <p class="text-sm uppercase tracking-widest text-white/70">Demo script · Vandeep_Rev_Insights</p>
+    <h1 class="text-4xl font-semibold tracking-tight mt-2">Revenue Insights: automated renewal, explained by AI</h1>
+    <p class="text-lg text-white/85 mt-3 max-w-3xl">A 12–15 minute run-through: promotions on a new sale, an AI-driven renewal with quantity and promotion recommendations, and the Revenue Insight Agent explaining every number.</p>
+  </div>
+</header>
+
+<main class="max-w-[1100px] mx-auto px-6 -mt-10 relative pb-16 space-y-8">
+
+  <!-- Key facts -->
+  <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5">
+      <p class="text-sm text-muted">Hero account</p><p class="text-lg font-semibold text-navy">Globex Retail Group</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5">
+      <p class="text-sm text-muted">Renewing subscription</p><p class="text-lg font-semibold text-navy">SurveyMonkey Enterprise Professional</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5">
+      <p class="text-sm text-muted">Loyalty promotion</p><p class="text-lg font-semibold text-navy">10% · $180 off</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5">
+      <p class="text-sm text-muted">Runtime</p><p class="text-lg font-semibold text-navy">12–15 min</p></div>
+  </section>
+
+  <!-- Story -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <h2 class="text-2xl font-semibold tracking-tight text-navy">The story</h2>
+    <p class="mt-3">Globex bought SurveyMonkey Enterprise Professional, then added five seats mid-term. Its renewal is coming up. Manually, a rep would renew the same thing at list price and leave value on the table. With Revenue Insights, the renewal quote arrives pre-analysed: quantity guidance from the account's buying history, and the loyalty promotion Globex qualifies for, already applied. The Revenue Insight Agent then explains every recommendation in plain language, so the rep can defend the price to the customer.</p>
+  </section>
+
+  <!-- Meridian click path -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8 border-l-4 border-primary">
+    <div class="flex items-baseline justify-between flex-wrap gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-navy">Renewals Insight Agent click path · Meridian Health Systems</h2>
+      <span class="text-sm bg-success/10 text-success rounded-full px-3 py-1">Verified 1 Dec 2026</span>
+    </div>
+    <p class="mt-3 text-muted">The main agent beat. Meridian's five Trellix subscriptions end on 7 Dec 2026, inside a 60-day window.</p>
+
+    <h3 class="text-lg font-semibold text-navy mt-6">Reset before each run</h3>
+    <p class="mt-2">Delete any open Meridian quotes named <span class="font-semibold">"Renewal Quote – As-Is"</span> or <span class="font-semibold">"Renewal Quote – AI Insights"</span>. While a renewal quote is open, its assets aren't eligible and the agent finds nothing to renew.</p>
+
+    <ol class="mt-5 space-y-4 list-decimal pl-6">
+      <li>As the AE on <span class="font-semibold">Meridian Health Systems</span>, open the Agentforce panel and pick <span class="font-semibold">Revenue Insight Agent</span> from the agent menu. The panel opens on Billing Assistant by default.</li>
+      <li>
+        <p>Prompt:</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Create a renewal quote for all expiring assets in the next 60 days.</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> "Renewal quotes created for all 5 eligible assets…", with the <span class="font-semibold">Renewal Quote – AI Insights</span> card ($1,582,024). The agent creates two quotes; the card shows the AI one.</p>
+      </li>
+      <li>Show the two quotes on the account's Quotes list: <span class="font-semibold">Renewal Quote – As-Is</span> at <span class="font-semibold">$1,347,360</span> (renewal at current quantities) and <span class="font-semibold">Renewal Quote – AI Insights</span> at <span class="font-semibold">$1,582,024</span>.</li>
+      <li>Open the AI quote → Quote Lines → <span class="font-semibold">AI Insights</span>. Show the two insight types: a <span class="font-semibold">quantity upsell</span> on every line (weighted-average growth of past upsells and downsells over two completed terms) and the <span class="font-semibold">applicable promotion</span>.</li>
+      <li>Drill into <span class="font-semibold">Trellix Endpoint Security (ENS)</span>: promotion <span class="italic">Trellix Renewal Loyalty – Endpoint Security</span> (10%), previous quantity <span class="font-semibold">10,080</span> vs recommended <span class="font-semibold">11,836</span>, and the reasoning text.</li>
+      <li>Show the agent's actions and sub-actions in Agentforce Builder: <span class="font-semibold">Expiring Assets and Renewal</span> → Get Expiring Assets → Create Renewal Quote (as-is + AI). Explain that the upsell calculation can be replaced with your own logic through the Revenue Insight provider interface.</li>
+    </ol>
+
+    <h3 class="text-lg font-semibold text-navy mt-6">If the agent stumbles</h3>
+    <ul class="mt-2 space-y-2 list-disc pl-6">
+      <li><span class="font-semibold">"No renewal-eligible assets… on or before 2026-01-30"</span>: the agent got the year wrong. Click its suggestion to search to 30 Jan 2027, or say "the next 60 days from today, through January 30, 2027".</li>
+      <li><span class="font-semibold">It asks to proceed</span>: click "Proceed with creating the renewal quote".</li>
+      <li><span class="font-semibold">No assets found and the year is right</span>: an earlier renewal quote is still open. Delete it and ask again.</li>
+    </ul>
+  </section>
+
+  <!-- Prep -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <h2 class="text-2xl font-semibold tracking-tight text-navy">Before the room (10 minutes, same day)</h2>
+    <ol class="mt-4 space-y-3 list-decimal pl-6">
+      <li><span class="font-semibold">Log in as Vandeep Gupta</span> (holds Revenue Insight Agent Access and the promotion permission sets). Use the <span class="font-semibold">Revenue Cloud</span> app.</li>
+      <li><span class="font-semibold">Rehearse once</span>: run Act 2 end to end and note the new quote number. Allow about a minute for recommendations to appear after the quote is created.</li>
+      <li><span class="font-semibold">Tidy Globex</span>: several test renewal quotes from setup sit on the account. Delete or rename the extras so the audience sees one clean renewal. Keep <span class="font-mono text-sm">00000418</span> or <span class="font-mono text-sm">00000447</span> as a ready-made fallback (both have the promotion and quantity insights).</li>
+      <li><span class="font-semibold">Open tabs</span>: Globex account, the Revenue Insight Agent (Agentforce panel), and a blank new quote for Act 1.</li>
+      <li><span class="font-semibold">Check today's date is in the promotion windows</span>: RCB Launch and RCBLAUNCH run to 31 Dec 2026; the SurveyMonkey loyalty promotions run to 31 Dec 2029.</li>
+    </ol>
+  </section>
+
+  <!-- Act 1 -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <div class="flex items-baseline justify-between flex-wrap gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-navy">Act 1 · Promotions on a new sale</h2>
+      <span class="text-sm bg-primary/10 text-primary rounded-full px-3 py-1">~3 min</span>
+    </div>
+    <p class="mt-3 text-muted">Sets up the idea that promotions are governed centrally and applied automatically.</p>
+    <ol class="mt-4 space-y-3 list-decimal pl-6">
+      <li>Open a quote and click <span class="font-semibold">Browse Catalogs</span>. Point to the <span class="font-semibold">"1 Promotion"</span> badge on <span class="font-semibold">QuantumBit Subscription</span>.</li>
+      <li>Add QuantumBit Subscription. The line drops from <span class="font-semibold">$360 to $324</span>.</li>
+      <li>Click the product name to open the side panel → <span class="font-semibold">Promotions</span> tab: <span class="italic">RCB Launch Promotion, 10%</span>, with its end date.</li>
+      <li>Optional: add <span class="font-semibold">QuantumBit Complete Solution</span> and show <span class="italic">RCBLAUNCH Coupon Promotion</span> as an eligible manual promotion you can switch on.</li>
+    </ol>
+    <div class="mt-5 border-l-4 border-primary bg-page rounded-r-lg p-4">
+      <p class="text-sm font-semibold text-navy">Say</p>
+      <p class="mt-1">"Pricing designers define a promotion once. Every rep sees it, it applies automatically, and the price waterfall shows exactly where the discount came from."</p>
+    </div>
+  </section>
+
+  <!-- Act 2 -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <div class="flex items-baseline justify-between flex-wrap gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-navy">Act 2 · The renewal, with the agent</h2>
+      <span class="text-sm bg-primary/10 text-primary rounded-full px-3 py-1">~4 min</span>
+    </div>
+    <p class="mt-3 text-muted">Open the Globex account and the Revenue Insight Agent side by side.</p>
+
+    <div class="mt-5 space-y-5">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 1 · find what's up for renewal</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Which subscriptions for Globex Retail Group are expiring in the next 12 months?</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> the SurveyMonkey Enterprise Professional assets ending <span class="font-semibold">3 Nov 2027</span>.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 2 · create the renewal</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Create a renewal quote for the SurveyMonkey Enterprise Professional subscription with revenue recommendations turned on.</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> a new quote ID or number. Wait about a minute, then open the quote.</p>
+        <p class="mt-1 text-sm text-muted">Keep "with revenue recommendations turned on" in the wording; the agent decides that flag from your request.</p>
+      </div>
+    </div>
+
+    <ol class="mt-5 space-y-3 list-decimal pl-6" start="3">
+      <li>On the quote, open <span class="font-semibold">Quote Lines</span>. On <span class="font-semibold">Enterprise Professional - Full Access Seat</span>, click <span class="font-semibold">AI Insights</span>.</li>
+      <li>Point out two recommendations: the <span class="font-semibold">loyalty promotion</span> (10%, $180 off) and the <span class="font-semibold">quantity guidance</span> (based on 2 historical asset actions).</li>
+    </ol>
+    <div class="mt-5 border-l-4 border-primary bg-page rounded-r-lg p-4">
+      <p class="text-sm font-semibold text-navy">Say</p>
+      <p class="mt-1">"Instead of renewing at list, the quote arrives with the discount Globex has earned and a seat recommendation grounded in their actual buying history."</p>
+    </div>
+  </section>
+
+  <!-- Act 3 -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <div class="flex items-baseline justify-between flex-wrap gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-navy">Act 3 · The agent explains itself</h2>
+      <span class="text-sm bg-primary/10 text-primary rounded-full px-3 py-1">~4 min</span>
+    </div>
+    <p class="mt-3 text-muted">Replace <span class="font-mono text-sm">&lt;Q#&gt;</span> with the quote number from Act 2 (fallback: 00000447).</p>
+
+    <div class="mt-5 space-y-5">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 3 · the headline</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Summarize the revenue recommendations on quote &lt;Q#&gt;.</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> 1 line flat renewal, <span class="font-semibold">1 line promotion matched</span>, no expansion or churn-risk lines.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 4 · what's on the quote</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">What products are on quote &lt;Q#&gt;?</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> the nine bundle products, including Enterprise Professional - Full Access Seat.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 5 · why the discount</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Why was a promotion recommended for Enterprise Professional - Full Access Seat on quote &lt;Q#&gt;?</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> SurveyMonkey Renewal Loyalty Professional, 10% off, $180 discount, and how it was calculated.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 6 · why that quantity</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">How did you work out the recommended quantity for Enterprise Professional - Full Access Seat on quote &lt;Q#&gt;?</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> a weighted-average growth calculation across past upsell and downsell actions and one completed renewal term.</p>
+      </div>
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-muted">Prompt 7 · re-check after a change</p>
+        <div class="mt-2 bg-navy text-white rounded-lg p-4 font-mono text-[15px]">Refresh the recommendations on quote &lt;Q#&gt; and re-check for active promotions.</div>
+        <p class="mt-2"><span class="font-semibold">Expect:</span> a success status. Re-run Prompt 3 to show the result is unchanged.</p>
+      </div>
+    </div>
+    <div class="mt-5 border-l-4 border-primary bg-page rounded-r-lg p-4">
+      <p class="text-sm font-semibold text-navy">Say</p>
+      <p class="mt-1">"Every number is explainable. The rep doesn't have to trust a black box; they can ask why and get the reasoning in plain language."</p>
+    </div>
+  </section>
+
+  <!-- Act 4 -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <div class="flex items-baseline justify-between flex-wrap gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-navy">Act 4 · It runs without the rep</h2>
+      <span class="text-sm bg-primary/10 text-primary rounded-full px-3 py-1">~2 min</span>
+    </div>
+    <ol class="mt-4 space-y-3 list-decimal pl-6">
+      <li>Explain that the nightly <span class="font-semibold">RLM Auto Renew</span> automation creates these insight quotes for assets flagged to auto-renew, and attaches each one to the account's <span class="font-semibold">Renewal Forecast Opportunity</span>.</li>
+      <li>Open Globex's <span class="font-semibold">Renewal Forecast Opportunity</span> and show its renewal quotes in the related list.</li>
+      <li>Close: when the quote becomes an order and is activated, the forecast rolls forward to the next term automatically.</li>
+    </ol>
+    <div class="mt-5 border-l-4 border-primary bg-page rounded-r-lg p-4">
+      <p class="text-sm font-semibold text-navy">Say</p>
+      <p class="mt-1">"Renewals start themselves, arrive with recommendations already applied, and keep the pipeline forecast current, all before a rep opens the record."</p>
+    </div>
+  </section>
+
+  <!-- Troubleshooting -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <h2 class="text-2xl font-semibold tracking-tight text-navy">If something goes wrong</h2>
+    <div class="mt-4 overflow-x-auto">
+      <table class="w-full text-left">
+        <thead><tr class="border-b border-line text-sm text-muted"><th class="py-2 pr-4">Symptom</th><th class="py-2 pr-4">Likely cause</th><th class="py-2">Recovery</th></tr></thead>
+        <tbody class="align-top">
+          <tr class="border-b border-line"><td class="py-3 pr-4">No AI Insights button on the new quote</td><td class="py-3 pr-4">Recommendations still generating, or the agent didn't turn them on</td><td class="py-3">Wait a minute and refresh. Otherwise switch to fallback quote 00000447.</td></tr>
+          <tr class="border-b border-line"><td class="py-3 pr-4">Promotion shows "Skipped: stacked promotion strategy"</td><td class="py-3 pr-4">Two promotions match one product</td><td class="py-3">Keep <span class="italic">SurveyMonkey Renewal Loyalty Ess Pro</span> inactive; it overlaps the Professional and Essentials seats.</td></tr>
+          <tr class="border-b border-line"><td class="py-3 pr-4">Agent says the quote is ambiguous</td><td class="py-3 pr-4">Several quotes named "Renewal Quote"</td><td class="py-3">Use the quote number, not the name.</td></tr>
+          <tr class="border-b border-line"><td class="py-3 pr-4">No discount on the renewal line itself</td><td class="py-3 pr-4">Expected: renewal lines are priced from the last transaction</td><td class="py-3">Show the discount through the AI Insights recommendation, not the line price.</td></tr>
+          <tr><td class="py-3 pr-4">Expiring-assets prompt returns nothing</td><td class="py-3 pr-4">Date window too short</td><td class="py-3">Ask for "the next 12 months" or "by the end of 2027".</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Know before you present -->
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-8">
+    <h2 class="text-2xl font-semibold tracking-tight text-navy">Know before you present</h2>
+    <ul class="mt-4 space-y-3 list-disc pl-6">
+      <li><span class="font-semibold">Quantity guidance is flat for Globex</span>: the account has one completed renewal term, so the model recommends holding at the current quantity. Present it as "grounded in history", not as an upsell.</li>
+      <li><span class="font-semibold">Agent-created quotes</span> aren't attached to the Renewal Forecast Opportunity; quotes from the nightly automation are. Use Act 4 for the forecast story.</li>
+      <li><span class="font-semibold">Only the first eligible promotion applies</span>; stacked promotions aren't supported by the insight step.</li>
+      <li><span class="font-semibold">Pending clean-up</span>: forecast opportunities for orders activated between 6 and 16 Nov haven't been backfilled yet. Globex's forecast may still show the pre-amendment figure.</li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

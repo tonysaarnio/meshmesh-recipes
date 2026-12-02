@@ -1,0 +1,77 @@
+{
+  "promotionDetails": {
+    "additionalFieldValues": {
+      "attributes": {}
+    },
+    "name": "<PROMO_NAME>",
+    "displayName": "<PROMO_DISPLAY_NAME>",
+    "description": "<PROMO_DESCRIPTION>",
+    "isAutomatic": true,
+    "isEmailActivated": false,
+    "priorityNumber": 2,
+    "promotionEligibility": {
+      "eligibleCustomerEvents": {},
+      "eligibleEnrollmentPeriod": {
+        "isEnrollmentRequired": false
+      },
+      "eligibleProducts": [
+        {
+          "id": "<TARGET_PRODUCT_ID>",
+          "name": "<TARGET_PRODUCT_NAME>",
+          "productType": "SimpleProduct"
+        }
+      ]
+    },
+    "promotionLimits": {},
+    "ruleLibrary": {
+      "id": "<RULE_LIBRARY_ID>",
+      "name": "<RULE_LIBRARY_NAME>"
+    },
+    "startDateTime": "<START_DATETIME_UTC>",
+    "endDateTime": "<END_DATETIME_UTC>"
+  },
+  "rules": [
+    {
+      "eventConfiguration": [],
+      "journalSubType": null,
+      "journalSubTypeName": null,
+      "journalType": "Customer Purchase",
+      "priority": 10,
+      "ruleName": "rule",
+      "templateName": "GetRewardsBasedOnSellingModel",
+      "rewardConfiguration": [
+        {
+          "type": "PSMDiscount",
+          "scope": "SimpleProduct",
+          "scopeDetails": [
+            {
+              "id": "<TARGET_PRODUCT_ID>",
+              "name": "<TARGET_PRODUCT_NAME>"
+            }
+          ],
+          "doNotDefineRewards": false,
+          "isPrimaryReward": false,
+          "childProducts": [],
+          "rewardDetailsList": [
+            {
+              "productSellingModel": {
+                "id": "<PSM_ID_TERM_ANNUAL>",
+                "name": "Term Annual"
+              },
+              "discountType": "PercentageOff",
+              "discountValue": 10
+            },
+            {
+              "productSellingModel": {
+                "id": "<PSM_ID_TERM_MONTHLY>",
+                "name": "Term Monthly"
+              },
+              "discountType": "PercentageOff",
+              "discountValue": 10
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
