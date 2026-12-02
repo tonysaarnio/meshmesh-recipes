@@ -1,0 +1,77 @@
+"""Regenerate rca-product-catalog-template.xlsx with dropdown values from the target org.
+
+usage: python3 gen_template.py <target_alias> [out.xlsx]
+"""
+import json, subprocess, sys
+sys.path.insert(0, ".")
+from build_template import build
+
+ORG = sys.argv[1]
+
+
+def q(soql):
+    out = subprocess.run(["sf", "data", "query", "--target-org", ORG, "-q", soql, "--json"],
+                         capture_output=True, text=True).stdout
+    return json.loads(out)["result"]["records"]
+
+
+def picklist(field):
+    out = subprocess.run(["sf", "sobject", "describe", "--sobject", "Product2", "--target-org", ORG, "--json"],
+                         capture_output=True, text=True).stdout
+    f = {x["name"]: x for x in json.loads(out)["result"]["fields"]}
+    return [p["value"] for p in f[field]["picklistValues"] if p["active"]]
+
+
+models = q("SELECT Name, SellingModelType FROM ProductSellingModel WHERE Status='Active' ORDER BY Name")
+curr = q("SELECT IsoCode, ConversionRate, DecimalPlaces, IsCorporate FROM CurrencyType WHERE IsActive=true")
+books = q("SELECT Name FROM Pricebook2 WHERE IsActive=true ORDER BY IsStandard DESC, Name")
+lists = {
+    "Types": ["Simple", "Bundle"],
+    "Families": picklist("Family"),
+    "SellingModels": [m["Name"] for m in models],
+    "SellingModelTypes": ["OneTime", "TermDefined", "Evergreen"],
+    "Currencies": [c["IsoCode"] for c in curr],
+    "PriceBooks": [b["Name"] for b in books],
+    "Booleans": ["TRUE", "FALSE"],
+    "UnitsOfMeasure": picklist("QuantityUnitOfMeasure"),
+}
+corp = next(c for c in curr if c["IsCorporate"])["IsoCode"]
+
+
+def prices(sku, model, usd, books_):
+    rows = []
+    for b in books_:
+        for c in curr:
+            rate = c["ConversionRate"]
+            rows.append({"StockKeepingUnit": sku, "SellingModelName": model, "PriceBookName": b,
+                         "CurrencyIsoCode": c["IsoCode"],
+                         "UnitPrice": round(usd * rate, int(c["DecimalPlaces"])), "IsActive": "TRUE"})
+    return rows
+
+
+def P(sku, name, typ, fam, desc, assetizable="TRUE"):
+    return {"StockKeepingUnit": sku, "Name": name, "ProductCode": sku, "Type": typ, "Family": fam,
+            "Description": desc, "IsActive": "TRUE", "IsAssetizable": assetizable,
+            "QuantityUnitOfMeasure": "Each"}
+
+
+# ---------- template with EXAMPLE rows (corporate currency only) ----------
+ex = {
+    "Products": [P("EXAMPLE-SUB", "Example Subscription", "Simple", "Software", "Delete me"),
+                 P("EXAMPLE-HW", "Example Device", "Simple", "Hardware", "Delete me"),
+                 P("EXAMPLE-KIT", "Example Kit", "Bundle", "Bundle", "Delete me")],
+    "SellingModelOptions": [
+        {"StockKeepingUnit": "EXAMPLE-SUB", "SellingModelName": "Term Annual", "SellingModelType": "TermDefined", "IsDefault": "TRUE"},
+        {"StockKeepingUnit": "EXAMPLE-HW", "SellingModelName": "One-Time", "SellingModelType": "OneTime", "IsDefault": "TRUE"},
+        {"StockKeepingUnit": "EXAMPLE-KIT", "SellingModelName": "One-Time", "SellingModelType": "OneTime", "IsDefault": "TRUE"}],
+    "PriceBookEntries": [
+        {"StockKeepingUnit": "EXAMPLE-SUB", "SellingModelName": "Term Annual", "PriceBookName": "Standard Price Book", "CurrencyIsoCode": corp, "UnitPrice": 1200, "IsActive": "TRUE"},
+        {"StockKeepingUnit": "EXAMPLE-HW", "SellingModelName": "One-Time", "PriceBookName": "Standard Price Book", "CurrencyIsoCode": corp, "UnitPrice": 500, "IsActive": "TRUE"},
+        {"StockKeepingUnit": "EXAMPLE-KIT", "SellingModelName": "One-Time", "PriceBookName": "Standard Price Book", "CurrencyIsoCode": corp, "UnitPrice": 0, "IsActive": "TRUE"}],
+    "BundleComponents": [{"ParentSKU": "EXAMPLE-KIT", "ChildSKU": "EXAMPLE-HW", "Quantity": 2, "Sequence": 10, "DoesBundlePriceIncludeChild": "FALSE"}],
+    "CatalogPlacement": [{"StockKeepingUnit": "EXAMPLE-SUB", "CatalogCode": "CAT-EXAMPLE", "CatalogName": "Example Catalog",
+                          "CategoryCode": "CAT-EXAMPLE-SOFTWARE", "CategoryName": "Software", "ParentCategoryCode": "", "IsPrimaryCategory": "TRUE"}],
+}
+build(sys.argv[2] if len(sys.argv) > 2 else "rca-product-catalog-template.xlsx", lists, ex)
+print("template written")
+

@@ -1,0 +1,106 @@
+"""Verify products are active, have selling models, are priced, discoverable, and quotable.
+
+usage: python3 verify.py <org> <SKU,SKU,...> <pricebook name> [--quote] [--currency USD] [--catalog CODE]
+"""
+import argparse, json, datetime, sys
+sys.path.insert(0, ".")
+from rca_loader import Org, ids_in
+
+ap = argparse.ArgumentParser()
+ap.add_argument("org"); ap.add_argument("skus"); ap.add_argument("book")
+ap.add_argument("--quote", action="store_true"); ap.add_argument("--currency", default="USD")
+ap.add_argument("--catalog"); ap.add_argument("--bundle-method", default="System")
+ap.add_argument("--account", default="MMTEST Account")
+a = ap.parse_args()
+o = Org(a.org)
+skus = a.skus.split(",")
+report = {"checks": {}, "fail": []}
+
+prods = o.query(f"SELECT Id, StockKeepingUnit, Name, IsActive, Type, ConfigureDuringSale FROM Product2 WHERE StockKeepingUnit IN ({ids_in(skus)})")
+P = {p["StockKeepingUnit"]: p for p in prods}
+for k in skus:
+    if k not in P:
+        report["fail"].append(f"{k}: product missing")
+    elif not P[k]["IsActive"]:
+        report["fail"].append(f"{k}: inactive")
+report["checks"]["active"] = {k: P[k]["IsActive"] for k in P}
+
+psmo = o.query(f"SELECT Product2.StockKeepingUnit, ProductSellingModelId, ProductSellingModel.Name, ProductSellingModel.SellingModelType, IsDefault FROM ProductSellingModelOption WHERE Product2.StockKeepingUnit IN ({ids_in(skus)})")
+report["checks"]["sellingModels"] = {}
+for r in psmo:
+    report["checks"]["sellingModels"].setdefault(r["Product2"]["StockKeepingUnit"], []).append(
+        r["ProductSellingModel"]["Name"] + (" (default)" if r["IsDefault"] else ""))
+for k in P:
+    if k not in report["checks"]["sellingModels"]:
+        report["fail"].append(f"{k}: no selling model option")
+
+book = o.query(f"SELECT Id, IsActive FROM Pricebook2 WHERE Name = '{a.book}'" if a.book != "Standard Price Book"
+               else "SELECT Id, IsActive FROM Pricebook2 WHERE IsStandard = true")[0]
+pbe = o.query(f"SELECT Id, Product2Id, Product2.StockKeepingUnit, ProductSellingModelId, ProductSellingModel.Name, UnitPrice, IsActive, CurrencyIsoCode FROM PricebookEntry WHERE Pricebook2Id = '{book['Id']}' AND Product2.StockKeepingUnit IN ({ids_in(skus)})")
+report["checks"]["priceBook"] = {}
+for r in pbe:
+    report["checks"]["priceBook"].setdefault(r["Product2"]["StockKeepingUnit"], {}).setdefault(
+        r["ProductSellingModel"]["Name"], {})[r["CurrencyIsoCode"]] = r["UnitPrice"]
+for r in psmo:
+    k, m = r["Product2"]["StockKeepingUnit"], r["ProductSellingModel"]["Name"]
+    if a.currency not in report["checks"]["priceBook"].get(k, {}).get(m, {}):
+        report["fail"].append(f"{k}/{m}: no active {a.currency} entry in {a.book}")
+
+if a.catalog:
+    cat = o.query(f"SELECT Id FROM ProductCatalog WHERE Code = '{a.catalog}'")
+    if cat:
+        try:
+            res = o.rest("POST", "connect/cpq/products", {"catalogId": cat[0]["Id"]})
+            found = {p.get("productCode") or p.get("name") for p in (res.get("result") or res.get("products") or [])}
+            report["checks"]["discoverable"] = sorted(x for x in found if x)
+        except RuntimeError as e:
+            report["checks"]["discoverable"] = f"error: {e}"[:600]
+
+if a.quote:
+    acct = o.query(f"SELECT Id FROM Account WHERE Name = '{a.account}' LIMIT 1")
+    acct_id = acct[0]["Id"] if acct else o.create("Account", [{"Name": a.account, "CurrencyIsoCode": a.currency}])[0][1]
+    today = datetime.date.today().isoformat()
+    recs = [{"referenceId": "refQuote", "record": {"attributes": {"type": "Quote", "method": "POST"},
+             "Name": f"MMTEST Quotability Check - {a.book} - {a.currency}", "QuoteAccountId": acct_id,
+             "CurrencyIsoCode": a.currency, "Pricebook2Id": book["Id"]}}]
+    n = 0
+    models = {r["ProductSellingModelId"]: r["ProductSellingModel"]["SellingModelType"] for r in psmo}
+    pterm = {r["Id"]: r["PricingTermUnit"] for r in o.query("SELECT Id, PricingTermUnit FROM ProductSellingModel")}
+    for e in pbe:
+        if e["CurrencyIsoCode"] != a.currency or not e["IsActive"]:
+            continue
+        n += 1
+        line = {"attributes": {"type": "QuoteLineItem", "method": "POST"}, "QuoteId": "@{refQuote.id}",
+                "Product2Id": e["Product2Id"], "PricebookEntryId": e["Id"],
+                "Quantity": 1, "StartDate": today}  # ProductSellingModelId is derived from the PBE (not createable)
+        mt = models.get(e["ProductSellingModelId"])
+        if mt in ("TermDefined", "Evergreen"):
+            line["PeriodBoundary"] = "Anniversary"  # required for subscription lines
+            unit = pterm.get(e["ProductSellingModelId"]) or "Months"
+            line["BillingFrequency"] = {"Annual": "Annual", "Months": "Monthly", "Quarterly": "Quarterly",
+                                        "Semi-Annual": "Semi-Annual"}.get(unit, "Monthly")
+        if mt == "TermDefined":
+            line["SubscriptionTerm"] = 1  # counted in the selling model PricingTermUnit (1 = one year for Term Annual)
+        recs.append({"referenceId": f"refLine{n}", "record": line})
+    body = {"pricingPref": "System", "configurationPref": {"configurationMethod": a.bundle_method},
+            "graph": {"graphId": "mmtestQuote", "records": recs}}
+    try:
+        res = o.rest("POST", "connect/rev/sales-transaction/actions/place", body)
+        report["checks"]["placeResponse"] = {k: res.get(k) for k in ("isSuccess", "salesTransactionId", "errorResponse", "statusURL")}
+        qid = res.get("salesTransactionId")
+        if qid:
+            qli = o.query(f"SELECT Product2.StockKeepingUnit, ProductSellingModel.Name, Quantity, ListPrice, UnitPrice, TotalPrice, ParentQuoteLineItemId FROM QuoteLineItem WHERE QuoteId = '{qid}' ORDER BY CreatedDate")
+            report["checks"]["quoteLines"] = [
+                {"sku": q["Product2"]["StockKeepingUnit"], "model": (q.get("ProductSellingModel") or {}).get("Name"),
+                 "qty": q["Quantity"], "list": q["ListPrice"], "unit": q["UnitPrice"], "total": q["TotalPrice"],
+                 "child": bool(q["ParentQuoteLineItemId"])} for q in qli]
+            report["checks"]["quoteId"] = qid
+            if not res.get("isSuccess"):
+                report["fail"].append("place returned isSuccess=false")
+        else:
+            report["fail"].append("place returned no quote id")
+    except RuntimeError as e:
+        report["fail"].append(f"place failed: {e}"[:1500])
+
+print(json.dumps(report, indent=1, default=str))
+sys.exit(1 if report["fail"] else 0)

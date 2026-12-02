@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>H360 Revenue Cloud MCP – Manual Setup</title>
+<script src="https://assets.meshmesh.io/system/tailwindcss-browser-4.js"></script>
+<style type="text/tailwindcss">
+@theme {
+  --color-primary: #0176D3; --color-primary-hover: #066AFE; --color-navy: #001E5B; --color-electric: #066AFE; --color-cloud: #00B3FF;
+  --color-page: #EEF5FD; --color-surface: #FFFFFF; --color-ink: #181818; --color-muted: #5C5C5C; --color-line: #E5E5E5;
+  --color-success: #06A59A; --color-warning: #DA9F01; --color-danger: #B60554;
+}
+</style></head>
+<body class="bg-page text-ink text-base">
+<header class="bg-linear-135 from-navy via-[#022AC0] to-electric text-white px-6 pt-10 pb-20">
+  <div class="max-w-[1100px] mx-auto">
+    <p class="text-sm uppercase tracking-wider text-cloud font-semibold">Headless 360 · Revenue Cloud · QuantumBit</p>
+    <h1 class="text-3xl font-semibold tracking-tight mt-2">Manual setup: enable the H360 Revenue Cloud MCP</h1>
+    <p class="mt-3 text-white/85 max-w-2xl">Standalone steps in Salesforce Setup and your desktop client. Assumes Headless 360 and the Revenue Cloud agentic APIs are already enabled. About 20 minutes.</p>
+  </div>
+</header>
+<main class="max-w-[1100px] mx-auto px-6 -mt-10 relative pb-16 space-y-6">
+  <section class="grid gap-4 sm:grid-cols-4">
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5"><p class="text-sm text-muted">Part 1</p><p class="text-lg font-semibold text-navy">External Client App</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5"><p class="text-sm text-muted">Part 2</p><p class="text-lg font-semibold text-navy">Permission sets</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5"><p class="text-sm text-muted">Part 3</p><p class="text-lg font-semibold text-navy">Custom connector</p></div>
+    <div class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-5"><p class="text-sm text-muted">Part 4</p><p class="text-lg font-semibold text-navy">Test</p></div>
+  </section>
+
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-6">
+    <h2 class="text-xl font-semibold tracking-tight text-navy">Part 1: Create the External Client App</h2>
+    <p class="mt-2 text-muted">The app must live in the same org you sign in to. Otherwise you get <span class="bg-danger/10 text-danger px-2 py-0.5 rounded-full text-sm">OAUTH_AUTHORIZATION_BLOCKED</span></p>
+    <h3 class="mt-5 font-semibold text-navy">1.1 Basic information</h3>
+    <ol class="mt-2 space-y-1.5 list-decimal pl-5">
+      <li>Setup → Quick Find <b>External Client App Manager</b> → <b>New External Client App</b>.</li>
+      <li>Name <code class="bg-page px-1 rounded">H360 RevCloud MCP</code> · API Name <code class="bg-page px-1 rounded">H360_RevCloud_MCP</code> · Contact Email (yours) · Distribution State <b>Local</b>.</li>
+    </ol>
+    <h3 class="mt-5 font-semibold text-navy">1.2 OAuth settings</h3>
+    <ol class="mt-2 space-y-1.5 list-decimal pl-5">
+      <li>Expand <b>API (Enable OAuth Settings)</b> → check <b>Enable OAuth</b>.</li>
+      <li>Callback URL: <code class="bg-page px-1 rounded">https://claude.ai/api/mcp/auth_callback</code> (or your client's callback).</li>
+      <li>Selected OAuth scopes:
+        <ul class="list-disc pl-5 mt-1 space-y-0.5">
+          <li>Access Salesforce hosted MCP servers (mcp_api)</li>
+          <li>Manage user data via APIs (api)</li>
+          <li>Perform requests at any time (refresh_token, offline_access)</li>
+          <li>Access the Salesforce API Platform (sfap_api)</li>
+        </ul></li>
+      <li>Flow enablement: keep the defaults. No client credentials, device or token exchange flows.</li>
+      <li>Security: <b>check</b> Require PKCE. <b>Uncheck</b> Require secret for Web Server Flow. <b>Uncheck</b> Require secret for Refresh Token Flow.</li>
+      <li>Click <b>Create</b>.</li>
+    </ol>
+    <h3 class="mt-5 font-semibold text-navy">1.3 Policies</h3>
+    <ol class="mt-2 space-y-1.5 list-decimal pl-5">
+      <li><b>Policies</b> tab → <b>Edit</b> → <b>OAuth Policies</b>.</li>
+      <li>Permitted Users: <b>All users can self-authorize</b> · IP Relaxation: <b>Enforce IP restrictions</b> · Refresh Token: <b>Valid until revoked</b> → <b>Save</b>.</li>
+    </ol>
+    <h3 class="mt-5 font-semibold text-navy">1.4 Copy the Consumer Key</h3>
+    <ol class="mt-2 space-y-1.5 list-decimal pl-5">
+      <li><b>Settings</b> tab → <b>OAuth Settings</b> → <b>Consumer Key and Secret</b> (verify your identity).</li>
+      <li>Copy the <b>Consumer Key</b>. You don't need the secret. Confirm the callback URL is listed.</li>
+    </ol>
+    <p class="mt-4 bg-warning/15 rounded-lg px-4 py-3 text-[15px]">New apps can take up to 10 minutes before sign-in works. Doing Part 2 now usually covers that wait.</p>
+  </section>
+
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-6">
+    <h2 class="text-xl font-semibold tracking-tight text-navy">Part 2: Permission sets and assignments</h2>
+    <p class="mt-2 text-muted">System Administrator does not include these permissions, and they aren't in any out-of-the-box permission set.</p>
+    <div class="grid gap-4 md:grid-cols-2 mt-4">
+      <div class="border border-line rounded-xl p-5">
+        <p class="font-semibold text-navy">2.1 Rev Agentic API Access</p>
+        <ol class="mt-2 space-y-1.5 list-decimal pl-5 text-[15px]">
+          <li>Setup → <b>Permission Sets</b> → <b>New</b> → Label <code class="bg-page px-1 rounded">Rev Agentic API Access</code>, License <b>--None--</b> → Save.</li>
+          <li><b>System Permissions</b> → Edit → check <b>Access Revenue Cloud Agentic APIs</b> → Save.</li>
+          <li><b>Manage Assignments</b> → add the <b>sales rep</b> (RLM Sales Representative) <b>and the admin</b>.</li>
+        </ol>
+      </div>
+      <div class="border border-line rounded-xl p-5">
+        <p class="font-semibold text-navy">2.2 Rev Agentic API Admin</p>
+        <ol class="mt-2 space-y-1.5 list-decimal pl-5 text-[15px]">
+          <li>Permission Sets → <b>New</b> → Label <code class="bg-page px-1 rounded">Rev Agentic API Admin</code>, License <b>--None--</b> → Save.</li>
+          <li><b>System Permissions</b> → Edit → check <b>Administer Revenue Cloud Agentic APIs</b> → Save.</li>
+          <li><b>Manage Assignments</b> → add the <b>admin</b> only.</li>
+        </ol>
+      </div>
+    </div>
+    <table class="w-full mt-5 text-[15px]"><thead><tr class="text-left text-muted border-b border-line"><th class="py-2">User</th><th>Use for</th><th>Permission sets</th></tr></thead>
+      <tbody>
+        <tr class="border-b border-line"><td class="py-2 pr-4">Sales rep</td><td class="pr-4">Quotes, orders, approvals, amend / renew / cancel</td><td>Rev Agentic API Access</td></tr>
+        <tr><td class="py-2 pr-4">Admin</td><td class="pr-4">Catalog import</td><td>Access + Admin</td></tr>
+      </tbody></table>
+    <p class="mt-4 bg-danger/10 text-danger rounded-lg px-4 py-3 text-[15px]">Can't find "Agentic" in System Permissions? The org doesn't have the Revenue Cloud agentic APIs enabled yet, so stop and get the org enabled first.</p>
+  </section>
+
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-6">
+    <h2 class="text-xl font-semibold tracking-tight text-navy">Part 3: Add the custom connector</h2>
+    <ol class="mt-3 space-y-1.5 list-decimal pl-5">
+      <li>Desktop client → <b>Settings → Connectors</b> → <b>Add custom connector</b>.</li>
+      <li><b>Name:</b> include your org, e.g. <code class="bg-page px-1 rounded">H360-QuantumBit-Connector</code>.</li>
+      <li><b>URL:</b> your H360 MCP endpoint, e.g. <code class="bg-page px-1 rounded break-all">https://api.salesforce.com/platform/mcp/v1/&lt;org&gt;/platform/&lt;connector-name&gt;</code>.</li>
+      <li><b>Sign in now</b> → <b>Use your own OAuth client</b> → paste the Consumer Key as the OAuth client ID. Leave the secret blank.</li>
+      <li>Don't change headers or Advanced → <b>Save</b> → <b>Connect</b>.</li>
+      <li>Sign in via your org's My Domain URL (incognito) as the sales rep or the admin → <b>Allow</b>.</li>
+      <li>Open a new chat → turn the connector on.</li>
+    </ol>
+  </section>
+
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-6">
+    <h2 class="text-xl font-semibold tracking-tight text-navy">Part 4: Test it</h2>
+    <table class="w-full mt-3 text-[15px]"><thead><tr class="text-left text-muted border-b border-line"><th class="py-2">Ask</th><th>Good result</th></tr></thead>
+    <tbody>
+      <tr class="border-b border-line"><td class="py-2 pr-4">What accounts are in the org?</td><td>Lists accounts</td></tr>
+      <tr class="border-b border-line"><td class="py-2 pr-4">Create a quote for [account] with 1 [product]</td><td>Asks for a name, previews, waits for yes</td></tr>
+      <tr><td class="py-2 pr-4">[attach CSV] Import this catalog</td><td>Upload proposal awaiting confirmation (admin only)</td></tr>
+    </tbody></table>
+  </section>
+
+  <section class="bg-surface rounded-2xl shadow-[0_4px_20px_rgba(0,30,91,0.08)] p-6">
+    <h2 class="text-xl font-semibold tracking-tight text-navy">Troubleshooting</h2>
+    <table class="w-full mt-3 text-[15px]"><tbody>
+      <tr class="border-b border-line"><td class="py-2 pr-4"><span class="bg-danger/10 text-danger px-2 py-0.5 rounded-full text-sm">OAUTH_AUTHORIZATION_BLOCKED</span></td><td>Sign in to the org that owns the app, via its My Domain URL, in incognito</td></tr>
+      <tr class="border-b border-line"><td class="py-2 pr-4"><span class="bg-danger/10 text-danger px-2 py-0.5 rounded-full text-sm">redirect_uri_mismatch</span></td><td>Add the client's callback URL (step 1.2)</td></tr>
+      <tr class="border-b border-line"><td class="py-2 pr-4"><span class="bg-warning/15 px-2 py-0.5 rounded-full text-sm">Sign-in fails on a new app</span></td><td>Wait up to 10 minutes and retry</td></tr>
+      <tr class="border-b border-line"><td class="py-2 pr-4"><span class="bg-warning/15 px-2 py-0.5 rounded-full text-sm">mcp-remote: fetch failed</span></td><td>Retry, then restart the client. Check whether a write already happened</td></tr>
+      <tr class="border-b border-line"><td class="py-2 pr-4"><span class="bg-warning/15 px-2 py-0.5 rounded-full text-sm">No permission to take this action</span></td><td>Recheck Part 2, reconnect, start a new chat</td></tr>
+      <tr><td class="py-2 pr-4"><span class="bg-warning/15 px-2 py-0.5 rounded-full text-sm">Feature not enabled for this user</span></td><td>Recheck Part 2, reconnect, retry</td></tr>
+    </tbody></table>
+  </section>
+</main></body></html>

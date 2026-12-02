@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>64.0</apiVersion>
+    <assignments>
+        <name>Set_Result</name>
+        <label>Set Result</label>
+        <locationX>176</locationX>
+        <locationY>374</locationY>
+        <assignmentItems><assignToReference>isSuccess</assignToReference><operator>Assign</operator><value><elementReference>bothCreated</elementReference></value></assignmentItems>
+        <assignmentItems><assignToReference>errorMessage</assignToReference><operator>Assign</operator><value><elementReference>combinedError</elementReference></value></assignmentItems>
+    </assignments>
+    <description>Revenue Insights demo: creates two renewal quotes for the same assets, an as-is auto-renewal quote (revenue recommendations off) and an AI-generated quote (revenue recommendations on). Wraps quotingAI__createRenewalQuote. Used by the Revenue Insight Agent Create Renewal Quote action.</description>
+    <environments>Default</environments>
+    <formulas>
+        <name>bothCreated</name>
+        <dataType>Boolean</dataType>
+        <expression>NOT(ISBLANK({!asIsRenewalQuoteId})) &amp;&amp; NOT(ISBLANK({!renewalQuoteId}))</expression>
+    </formulas>
+    <formulas>
+        <name>combinedError</name>
+        <dataType>String</dataType>
+        <expression>TRIM(IF(ISBLANK({!asIsError}),&apos;&apos;,&apos;As-is quote: &apos; &amp; {!asIsError} &amp; &apos; &apos;) &amp; IF(ISBLANK({!aiError}),&apos;&apos;,&apos;AI quote: &apos; &amp; {!aiError}))</expression>
+    </formulas>
+    <interviewLabel>RI Create As-Is and AI Renewal Quotes {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>RI Create As-Is and AI Renewal Quotes</label>
+    <processMetadataValues><name>BuilderType</name><value><stringValue>LightningFlowBuilder</stringValue></value></processMetadataValues>
+    <processMetadataValues><name>OriginBuilderType</name><value><stringValue>LightningFlowBuilder</stringValue></value></processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordUpdates>
+        <name>Rename_AsIs_Quote</name>
+        <label>Name As-Is Quote</label>
+        <locationX>176</locationX>
+        <locationY>194</locationY>
+        <connector><targetReference>Create_AI_Quote</targetReference></connector>
+        <filterLogic>and</filterLogic>
+        <filters><field>Id</field><operator>EqualTo</operator><value><elementReference>asIsRenewalQuoteId</elementReference></value></filters>
+        <inputAssignments><field>Name</field><value><stringValue>Renewal Quote - As-Is</stringValue></value></inputAssignments>
+        <object>Quote</object>
+    </recordUpdates>
+    <recordUpdates>
+        <name>Rename_AI_Quote</name>
+        <label>Name AI Quote</label>
+        <locationX>176</locationX>
+        <locationY>314</locationY>
+        <connector><targetReference>Set_Result</targetReference></connector>
+        <filterLogic>and</filterLogic>
+        <filters><field>Id</field><operator>EqualTo</operator><value><elementReference>renewalQuoteId</elementReference></value></filters>
+        <inputAssignments><field>Name</field><value><stringValue>Renewal Quote - AI Insights</stringValue></value></inputAssignments>
+        <object>Quote</object>
+    </recordUpdates>
+    <start>
+        <locationX>50</locationX>
+        <locationY>0</locationY>
+        <connector><targetReference>Create_AsIs_Quote</targetReference></connector>
+    </start>
+    <status>Active</status>
+    <subflows>
+        <name>Create_AsIs_Quote</name>
+        <label>Create As-Is Renewal Quote</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <connector><targetReference>Rename_AsIs_Quote</targetReference></connector>
+        <flowName>quotingAI__createRenewalQuote</flowName>
+        <inputAssignments><name>assetIds</name><value><elementReference>assetIds</elementReference></value></inputAssignments><inputAssignments><name>revenueRecommendation</name><value><booleanValue>false</booleanValue></value></inputAssignments><inputAssignments><name>renewalStartDate</name><value><elementReference>renewalStartDate</elementReference></value></inputAssignments><inputAssignments><name>renewalEndDate</name><value><elementReference>renewalEndDate</elementReference></value></inputAssignments>
+        <outputAssignments><assignToReference>asIsRenewalQuoteId</assignToReference><name>renewalQuoteId</name></outputAssignments><outputAssignments><assignToReference>asIsError</assignToReference><name>errorMessage</name></outputAssignments>
+    </subflows>
+    <subflows>
+        <name>Create_AI_Quote</name>
+        <label>Create AI Renewal Quote</label>
+        <locationX>176</locationX>
+        <locationY>254</locationY>
+        <connector><targetReference>Rename_AI_Quote</targetReference></connector>
+        <flowName>quotingAI__createRenewalQuote</flowName>
+        <inputAssignments><name>assetIds</name><value><elementReference>assetIds</elementReference></value></inputAssignments><inputAssignments><name>revenueRecommendation</name><value><booleanValue>true</booleanValue></value></inputAssignments><inputAssignments><name>renewalStartDate</name><value><elementReference>renewalStartDate</elementReference></value></inputAssignments><inputAssignments><name>renewalEndDate</name><value><elementReference>renewalEndDate</elementReference></value></inputAssignments>
+        <outputAssignments><assignToReference>renewalQuoteId</assignToReference><name>renewalQuoteId</name></outputAssignments><outputAssignments><assignToReference>aiError</assignToReference><name>errorMessage</name></outputAssignments>
+    </subflows>
+    <variables><name>aiError</name><dataType>String</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>false</isOutput></variables>
+    <variables><name>asIsError</name><dataType>String</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>false</isOutput></variables>
+    <variables><description>The ID of the as-is auto-renewal quote (no revenue recommendations).</description><name>asIsRenewalQuoteId</name><dataType>String</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>true</isOutput></variables>
+    <variables><description>The list of asset IDs to include in the renewal quotes.</description><name>assetIds</name><dataType>String</dataType><isCollection>true</isCollection><isInput>true</isInput><isOutput>false</isOutput></variables>
+    <variables><description>Provides an error message if applicable.</description><name>errorMessage</name><dataType>String</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>true</isOutput></variables>
+    <variables><description>Indicates whether both quotes were created.</description><name>isSuccess</name><dataType>Boolean</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>true</isOutput></variables>
+    <variables><description>The end date for the renewal quotes.</description><name>renewalEndDate</name><dataType>DateTime</dataType><isCollection>false</isCollection><isInput>true</isInput><isOutput>false</isOutput></variables>
+    <variables><description>The ID of the AI-generated renewal quote with revenue recommendations.</description><name>renewalQuoteId</name><dataType>String</dataType><isCollection>false</isCollection><isInput>false</isInput><isOutput>true</isOutput></variables>
+    <variables><description>The start date for the renewal quotes.</description><name>renewalStartDate</name><dataType>DateTime</dataType><isCollection>false</isCollection><isInput>true</isInput><isOutput>false</isOutput></variables>
+    <variables><description>Ignored. Both an as-is quote (off) and an AI quote (on) are always created.</description><name>revenueRecommendation</name><dataType>Boolean</dataType><isCollection>false</isCollection><isInput>true</isInput><isOutput>false</isOutput></variables>
+</Flow>

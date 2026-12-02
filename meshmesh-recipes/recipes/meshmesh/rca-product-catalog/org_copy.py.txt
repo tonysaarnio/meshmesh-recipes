@@ -1,0 +1,192 @@
+"""Extract products from a SOURCE org and transform them into the RCA workbook shape for the TARGET org.
+
+usage: python3 org_copy.py <source_alias> <target_alias> <out.xlsx> --keys SKU1,SKU2 [options]
+  --keys              SKU or ProductCode values (products with no SKU are matched on ProductCode)
+  --bundle-mode       convert (configurable -> static, default components only) | skip
+  --default-model     selling model for products with no PSMO in source (default One-Time)
+  --books             JSON map source book name -> target book name ("Standard Price Book" always maps to Standard).
+                      Unmapped non-standard books are skipped and reported.
+  --currencies        derive (create every active target currency from target CurrencyType rates) | source (copy as-is)
+  --catalogs          comma list of source catalog names to copy placements from (default: none)
+"""
+import argparse, json, re, sys
+sys.path.insert(0, ".")
+from rca_loader import Org, ids_in
+from build_template import build
+
+ap = argparse.ArgumentParser()
+ap.add_argument("source"); ap.add_argument("target"); ap.add_argument("out")
+ap.add_argument("--keys", required=True)
+ap.add_argument("--bundle-mode", default="convert", choices=["convert", "skip"])
+ap.add_argument("--default-model", default="One-Time")
+ap.add_argument("--books", default="{}")
+ap.add_argument("--currencies", default="derive", choices=["derive", "source"])
+ap.add_argument("--catalogs", default="")
+a = ap.parse_args()
+S, T = Org(a.source), Org(a.target)
+book_map = json.loads(a.books)
+cat_names = [c.strip() for c in a.catalogs.split(",") if c.strip()]
+report = {"converted_bundles": [], "dropped_components": [], "auto_added_children": [], "skipped": [],
+          "skipped_pbes": [], "model_remap": {}, "new_models": [], "family_not_in_target": [],
+          "key_fallback": [], "conflicts": [], "warnings": []}
+
+FIELDS = "Id, Name, StockKeepingUnit, ProductCode, Type, ConfigureDuringSale, Family, Description, IsActive, IsAssetizable, QuantityUnitOfMeasure, DisplayUrl, IsSoldOnlyWithOtherProds"
+
+
+def key(p):
+    return p["StockKeepingUnit"] or p["ProductCode"]
+
+
+# ---- 1. select products (by SKU, fall back to ProductCode)
+keys = [k.strip() for k in a.keys.split(",")]
+prods = {p["Id"]: p for p in S.query(f"SELECT {FIELDS} FROM Product2 WHERE StockKeepingUnit IN ({ids_in(keys)}) "
+                                     f"OR (StockKeepingUnit = null AND ProductCode IN ({ids_in(keys)}))")}
+missing = set(keys) - {key(p) for p in prods.values()}
+if missing:
+    report["warnings"].append(f"not found in source: {sorted(missing)}")
+
+# ---- 2. bundles: convert configurable -> static (default product components only) or skip
+comps = []
+for pid, p in list(prods.items()):
+    if p["Type"] != "Bundle":
+        continue
+    rows = S.query(f"SELECT Id, ChildProductId, ChildProductClassificationId, Quantity, IsDefaultComponent, Sequence, "
+                   f"DoesBundlePriceIncludeChild, ChildProduct.Name FROM ProductRelatedComponent WHERE ParentProductId = '{pid}' ORDER BY Sequence")
+    if p["ConfigureDuringSale"] == "Allowed":
+        if a.bundle_mode == "skip":
+            report["skipped"].append(f"{key(p)}: configurable bundle (out of scope)"); prods.pop(pid); continue
+        report["converted_bundles"].append(key(p))
+    for r in rows:
+        if r["ChildProductClassificationId"] or not r["IsDefaultComponent"]:
+            report["dropped_components"].append({"bundle": key(p), "child": (r.get("ChildProduct") or {}).get("Name") or "classification component",
+                                                 "reason": "classification component" if r["ChildProductClassificationId"] else "optional (not default)"})
+            continue
+        comps.append({"parent": pid, "child": r["ChildProductId"], "Quantity": int(r["Quantity"] or 1),
+                      "Sequence": r["Sequence"], "Include": r["DoesBundlePriceIncludeChild"]})
+# pull default children that were not selected
+need = {c["child"] for c in comps} - set(prods)
+if need:
+    for p in S.query(f"SELECT {FIELDS} FROM Product2 WHERE Id IN ({ids_in(need)})"):
+        prods[p["Id"]] = p; report["auto_added_children"].append(key(p))
+
+for p in prods.values():
+    if not key(p):
+        report["skipped"].append(f"{p['Name']} ({p['Id']}): no SKU or ProductCode"); continue
+    if not p["StockKeepingUnit"]:
+        report["key_fallback"].append(f"{p['Name']}: no SKU, using ProductCode {p['ProductCode']} as target SKU")
+prods = {i: p for i, p in prods.items() if key(p)}
+
+# ---- 3. selling model remap: type + term + unit, then name
+tgt_models = T.query("SELECT Id, Name, SellingModelType, PricingTerm, PricingTermUnit FROM ProductSellingModel WHERE Status='Active'")
+def sig(m):
+    return (m["SellingModelType"], m.get("PricingTerm"), m.get("PricingTermUnit"))
+by_sig = {}
+for m in tgt_models:
+    by_sig.setdefault(sig(m), m["Name"])
+tgt_names = {m["Name"] for m in tgt_models}
+src_models = {m["Id"]: m for m in S.query("SELECT Id, Name, SellingModelType, PricingTerm, PricingTermUnit FROM ProductSellingModel")}
+def remap(mid):
+    m = src_models[mid]
+    t = by_sig.get(sig(m)) or (m["Name"] if m["Name"] in tgt_names else None)
+    if not t:
+        t = m["Name"]
+        if t not in report["new_models"]:
+            report["new_models"].append(t)
+    if t != m["Name"]:
+        report["model_remap"][m["Name"]] = t
+    return t, m["SellingModelType"], m.get("PricingTermUnit")
+
+psmo_rows, model_of = [], {}
+src_psmo = S.query(f"SELECT Product2Id, ProductSellingModelId, IsDefault FROM ProductSellingModelOption WHERE Product2Id IN ({ids_in(prods)})")
+for r in src_psmo:
+    name, typ, unit = remap(r["ProductSellingModelId"])
+    psmo_rows.append({"StockKeepingUnit": key(prods[r["Product2Id"]]), "SellingModelName": name, "SellingModelType": typ,
+                      "IsDefault": "TRUE" if r["IsDefault"] else "FALSE", "PricingTermUnit": unit})
+    model_of.setdefault(r["Product2Id"], set()).add(name)
+default_type = next((m["SellingModelType"] for m in tgt_models if m["Name"] == a.default_model), "OneTime")
+for pid, p in prods.items():
+    if pid not in model_of:
+        psmo_rows.append({"StockKeepingUnit": key(p), "SellingModelName": a.default_model, "SellingModelType": default_type, "IsDefault": "TRUE"})
+        model_of[pid] = {a.default_model}
+        report["warnings"].append(f"{key(p)}: no selling model in source, defaulted to {a.default_model}")
+
+# ---- 4. price book entries
+tgt_cur = T.query("SELECT IsoCode, ConversionRate, DecimalPlaces, IsCorporate FROM CurrencyType WHERE IsActive=true")
+src_multi = "CurrencyIsoCode" in [f["name"] for f in S.rest("GET", "sobjects/PricebookEntry/describe")["fields"]]
+cur_sel = ", CurrencyIsoCode" if src_multi else ""
+pbe_rows = []
+for e in S.query(f"SELECT Product2Id, Pricebook2.Name, Pricebook2.IsStandard, ProductSellingModelId, UnitPrice, IsActive{cur_sel} "
+                 f"FROM PricebookEntry WHERE Product2Id IN ({ids_in(prods)}) AND IsActive = true"):
+    p = prods[e["Product2Id"]]
+    src_book = e["Pricebook2"]["Name"]
+    if not e["ProductSellingModelId"]:
+        report["skipped_pbes"].append(f"{key(p)} / {src_book}: no selling model (legacy entry, not usable for RCA quoting)"); continue
+    tb = "Standard Price Book" if e["Pricebook2"]["IsStandard"] else book_map.get(src_book)
+    if not tb:
+        report["skipped_pbes"].append(f"{key(p)} / {src_book}: book not mapped"); continue
+    name = remap(e["ProductSellingModelId"])[0]
+    src_c = e.get("CurrencyIsoCode") or "USD"
+    if a.currencies == "derive":
+        base = next((c for c in tgt_cur if c["IsoCode"] == src_c), None)
+        rate0 = base["ConversionRate"] if base else 1.0
+        for c in tgt_cur:
+            pbe_rows.append({"StockKeepingUnit": key(p), "SellingModelName": name, "PriceBookName": tb, "CurrencyIsoCode": c["IsoCode"],
+                             "UnitPrice": round(e["UnitPrice"] / rate0 * c["ConversionRate"], int(c["DecimalPlaces"])), "IsActive": "TRUE"})
+    else:
+        pbe_rows.append({"StockKeepingUnit": key(p), "SellingModelName": name, "PriceBookName": tb, "CurrencyIsoCode": src_c,
+                         "UnitPrice": e["UnitPrice"], "IsActive": "TRUE"})
+# de-dup (same SKU/model/book/currency from several source rows): keep first
+seen, dedup = set(), []
+for r in pbe_rows:
+    k = (r["StockKeepingUnit"], r["SellingModelName"], r["PriceBookName"], r["CurrencyIsoCode"])
+    if k not in seen:
+        seen.add(k); dedup.append(r)
+pbe_rows = dedup
+
+# ---- 5. products sheet
+tfam = {v["value"] for f in T.rest("GET", "sobjects/Product2/describe")["fields"] if f["name"] == "Family" for v in f["picklistValues"] if v["active"]}
+prod_rows = []
+for p in prods.values():
+    if p["Family"] and p["Family"] not in tfam:
+        report["family_not_in_target"].append(f"{key(p)}: {p['Family']}")
+    prod_rows.append({"StockKeepingUnit": key(p), "Name": p["Name"], "ProductCode": p["ProductCode"] or key(p),
+                      "Type": "Bundle" if p["Type"] == "Bundle" else "Simple", "Description": p["Description"], "Family": p["Family"],
+                      "IsActive": "TRUE" if p["IsActive"] else "FALSE", "IsAssetizable": "TRUE" if p["IsAssetizable"] else "FALSE",
+                      "QuantityUnitOfMeasure": p["QuantityUnitOfMeasure"], "DisplayUrl": p["DisplayUrl"]})
+    if p["IsSoldOnlyWithOtherProds"]:
+        report["warnings"].append(f"{key(p)}: sold only with other products - will not be placed in a category")
+existing = {r["StockKeepingUnit"] for r in T.query(f"SELECT StockKeepingUnit FROM Product2 WHERE StockKeepingUnit IN ({ids_in([r['StockKeepingUnit'] for r in prod_rows])})")}
+report["conflicts"] = sorted(existing)
+
+comp_rows = [{"ParentSKU": key(prods[c["parent"]]), "ChildSKU": key(prods[c["child"]]), "Quantity": c["Quantity"],
+              "Sequence": c["Sequence"], "DoesBundlePriceIncludeChild": "TRUE" if c["Include"] else "FALSE"} for c in comps if c["parent"] in prods]
+
+# ---- 6. catalog placement (codes generated from full path when source codes are blank)
+def slug(x):
+    return re.sub(r"[^A-Z0-9]+", "-", (x or "").upper()).strip("-")[:40]
+place_rows = []
+if cat_names:
+    for r in S.query(f"SELECT ProductId, IsPrimaryCategory, ProductCategory.Name, ProductCategory.Code, ProductCategory.Catalog.Name, "
+                     f"ProductCategory.Catalog.Code, ProductCategory.ParentCategory.Name, ProductCategory.ParentCategory.Code "
+                     f"FROM ProductCategoryProduct WHERE ProductId IN ({ids_in(prods)}) AND ProductCategory.Catalog.Name IN ({ids_in(cat_names)})"):
+        p = prods[r["ProductId"]]
+        if p["IsSoldOnlyWithOtherProds"]:
+            continue
+        pc = r["ProductCategory"]; cat = pc["Catalog"]; par = pc.get("ParentCategory")
+        cat_code = cat.get("Code") or "CAT-" + slug(cat["Name"])
+        par_code = (par.get("Code") or f"{cat_code}-{slug(par['Name'])}") if par else None
+        code = pc.get("Code") or f"{par_code or cat_code}-{slug(pc['Name'])}"
+        place_rows.append({"StockKeepingUnit": key(p), "CatalogCode": cat_code, "CatalogName": cat["Name"], "CategoryCode": code,
+                           "CategoryName": pc["Name"], "ParentCategoryCode": par_code, "IsPrimaryCategory": "TRUE" if r["IsPrimaryCategory"] else "FALSE"})
+        if par and not any(x["CategoryCode"] == par_code for x in place_rows):
+            report["warnings"].append(f"parent category {par['Name']} is created without products")
+
+lists = {"Types": ["Simple", "Bundle"], "Families": sorted(tfam), "SellingModels": sorted(tgt_names | set(report["new_models"])),
+         "SellingModelTypes": ["OneTime", "TermDefined", "Evergreen"], "Currencies": [c["IsoCode"] for c in tgt_cur],
+         "PriceBooks": ["Standard Price Book"] + sorted(set(book_map.values())), "Booleans": ["TRUE", "FALSE"], "UnitsOfMeasure": ["Each"]}
+build(a.out, lists, {"Products": prod_rows, "SellingModelOptions": psmo_rows, "PriceBookEntries": pbe_rows,
+                     "BundleComponents": comp_rows, "CatalogPlacement": place_rows})
+report["counts"] = {"products": len(prod_rows), "sellingModelOptions": len(psmo_rows), "priceBookEntries": len(pbe_rows),
+                    "bundleComponents": len(comp_rows), "catalogPlacements": len(place_rows)}
+json.dump(report, open(a.out.replace(".xlsx", "-report.json"), "w"), indent=1)
+print(json.dumps(report, indent=1))

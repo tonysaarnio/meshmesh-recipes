@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExternalClientApplication xmlns="http://soap.sforce.com/2006/04/metadata">
+    <contactEmail>{{CONTACT_EMAIL}}</contactEmail>
+    <description>OAuth client for the Headless 360 Revenue Cloud MCP server</description>
+    <distributionState>Local</distributionState>
+    <isProtected>false</isProtected>
+    <label>H360 RevCloud MCP</label>
+</ExternalClientApplication>

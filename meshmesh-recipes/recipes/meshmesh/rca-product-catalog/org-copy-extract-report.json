@@ -1,0 +1,52 @@
+{
+ "converted_bundles": [
+  "BATSYS-00001"
+ ],
+ "dropped_components": [
+  {
+   "bundle": "BATSYS-00001",
+   "child": "Battery Expansion Module 3kWh",
+   "reason": "optional (not default)"
+  }
+ ],
+ "auto_added_children": [
+  "PW-0009KWH"
+ ],
+ "skipped": [],
+ "skipped_pbes": [
+  "R-100 / Salesforce Commerce for B2C Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Cirrus Silver Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Standard Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Cirrus Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Reorder Portal Strikethrough Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Reorder Portal Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Salesforce Commerce for B2C Strikethrough Price Book: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Global Price Book*: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Recommended Retail Price: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / CPQ Products: no selling model (legacy entry, not usable for RCA quoting)",
+  "R-100 / Cirrus Silver Price Book: book not mapped",
+  "R-100 / Cirrus Silver Price Book: book not mapped",
+  "R-100 / Cirrus Silver Price Book: book not mapped"
+ ],
+ "model_remap": {
+  "Monthly": "Evergreen Monthly",
+  "Annual": "Evergreen Annual"
+ },
+ "new_models": [],
+ "family_not_in_target": [
+  "R-100: Software Licenses",
+  "BEM-0003KWH: Batteries"
+ ],
+ "key_fallback": [
+  "Remote Monitoring Analytics - Starter: no SKU, using ProductCode REMOTE-MON-STRT as target SKU"
+ ],
+ "conflicts": [],
+ "warnings": [],
+ "counts": {
+  "products": 5,
+  "sellingModelOptions": 7,
+  "priceBookEntries": 70,
+  "bundleComponents": 1,
+  "catalogPlacements": 4
+ }
+}

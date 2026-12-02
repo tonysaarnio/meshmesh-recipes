@@ -1,0 +1,18 @@
+Set<String> skus = new Set<String>{'MMTEST-SW-SUB','MMTEST-HW-DEV','MMTEST-SVC-SETUP','MMTEST-BDL-KIT','R-100','REMOTE-MON-STRT','BEM-0003KWH','PW-0009KWH','BATSYS-00001'};
+Set<String> catCodes = new Set<String>{'CAT-MMTEST','CAT-CIRRUS-SOLAR-SOLUTIONS-CATALOG'};
+Set<String> books = new Set<String>{'MMTEST Price Book','MMTEST Cirrus Price Book'};
+Set<Id> prod = new Map<Id, Product2>([SELECT Id FROM Product2 WHERE StockKeepingUnit IN :skus]).keySet();
+Set<Id> cats = new Map<Id, ProductCatalog>([SELECT Id FROM ProductCatalog WHERE Code IN :catCodes]).keySet();
+delete [SELECT Id FROM Quote WHERE Name LIKE 'MMTEST%'];
+delete [SELECT Id FROM Account WHERE Name LIKE 'MMTEST Account%'];
+delete [SELECT Id FROM ProductCategoryProduct WHERE ProductId IN :prod];
+delete [SELECT Id FROM ProductRelatedComponent WHERE ParentProductId IN :prod OR ChildProductId IN :prod];
+delete [SELECT Id FROM PricebookEntry WHERE Product2Id IN :prod AND Pricebook2.IsStandard = false];
+delete [SELECT Id FROM PricebookEntry WHERE Product2Id IN :prod AND Pricebook2.IsStandard = true];
+delete [SELECT Id FROM ProductSellingModelOption WHERE Product2Id IN :prod];
+delete [SELECT Id FROM Product2 WHERE Id IN :prod];
+delete [SELECT Id FROM ProductCategory WHERE CatalogId IN :cats AND ParentCategoryId != null];
+delete [SELECT Id FROM ProductCategory WHERE CatalogId IN :cats];
+delete [SELECT Id FROM ProductCatalog WHERE Id IN :cats];
+delete [SELECT Id FROM Pricebook2 WHERE Name IN :books AND IsStandard = false];
+System.debug('CLEANUP DONE');
