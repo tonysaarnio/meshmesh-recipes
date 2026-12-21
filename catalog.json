@@ -1,0 +1,61 @@
+{
+ "count": 7,
+ "items": [
+  {
+   "id": "RC-12",
+   "title": "Enable the Headless 360 (H360) Revenue Cloud MCP on a QuantumBit Org",
+   "area": "Foundation",
+   "folder": "recipes/rc-12-h360-revenue-cloud-mcp",
+   "standard": false,
+   "files": 11
+  },
+  {
+   "id": "RC-25",
+   "title": "Product Load & Quotability Setup (Revenue Cloud Advanced)",
+   "area": "Catalog",
+   "folder": "recipes/rc-25-rca-product-catalog",
+   "standard": false,
+   "files": 13
+  },
+  {
+   "id": "RC-26",
+   "title": "Promotions (Automatic + Coupon) on Quotes",
+   "area": "Catalog",
+   "folder": "recipes/rc-26-promotions-automatic-coupon",
+   "standard": false,
+   "files": 4
+  },
+  {
+   "id": "RC-37",
+   "title": "Revenue Cloud Agents: Quote Management + Billing Assistant (QuantumBit)",
+   "area": "Quoting",
+   "folder": "recipes/rc-37-quote-billing-agents",
+   "standard": false,
+   "files": 19
+  },
+  {
+   "id": "RC-86",
+   "title": "Collections App, Payment Promises and Dunning Orchestration",
+   "area": "Analytics",
+   "folder": "recipes/rc-86-collections-payment-promises-dunning",
+   "standard": false,
+   "files": 11
+  },
+  {
+   "id": "RC-87",
+   "title": "Revenue Insights Agent: Full Setup and Demo (QuantumBit)",
+   "area": "Analytics",
+   "folder": "recipes/rc-87-revenue-insights-agent",
+   "standard": false,
+   "files": 11
+  },
+  {
+   "id": "RC-88",
+   "title": "Revenue Management Intelligence End-to-End Dashboard",
+   "area": "Analytics",
+   "folder": "recipes/rc-88-revenue-management-intelligence-dashboard",
+   "standard": false,
+   "files": 10
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+# QuantumBit Revenue Agents demo seed (quote-to-cash).
+defaults:
+  kind: sales_txn_quote
+scenarios:
+  # A. Renewal candidate: 1-yr term started ~11 months ago, fully settled (credit + payment)
+  - account: "Infinitech"
+    target_stage: payment_applied
+    start_date: "2026-01-19"
+    products:
+      - sku: "QB-API-FLEX"
+        quantity: 2
+        term: {count: 1, unit: Annual}
+    settlement:
+      credit: {percent: 10}
+      payment: {amount: exact}
+    count: 1
+  # B. Open (unpaid) posted invoice started 2 months ago: balances, next due payment, collections
+  - account: "Infinitech"
+    target_stage: invoice_posted
+    start_date: "-60"
+    products:
+      - sku: "QB-DB"
+        quantity: 1
+    count: 1
+  # C. Active assets for amendments (activated, not invoiced)
+  - account: "Infinitech"
+    target_stage: order_activated
+    products:
+      - sku: "QB-DB"
+        quantity: 3
+    count: 1
+  # D. Open pipeline quote with opportunity (quote management)
+  - account: "Acme"
+    target_stage: quote_placed
+    with_opportunity: true
+    products:
+      - sku: "QB-API-FLEX"
+        quantity: 1
+    count: 1
+  # E. QB-COMPLETE bundle quote (rule-based recommendations)
+  - account: "Apex Dynamics"
+    target_stage: quote_placed
+    with_opportunity: true
+    products:
+      - sku: "QB-COMPLETE"
+        quantity: 1
+        selling_model: "Term Annual"
+        term: {count: 1, unit: Annual}
+    count: 1
+  # F. Standalone API Access Requests line: triggers QuantumBitBundle cart-level "recommend" rules
+  #    (Essentials + Fundamentals Training). Bundle child lines (scenario E) do NOT trigger them.
+  - account: "Global Media"
+    target_stage: quote_placed
+    with_opportunity: true
+    products:
+      - sku: "QB-API-REQT"
+        quantity: 1
+        selling_model: "Term Annual"
+        term: {count: 1, unit: Annual}
+    count: 1

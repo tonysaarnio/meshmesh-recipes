@@ -1,0 +1,104 @@
+{
+  "billing_account": "Infinitech (Infinitech Billing Account)",
+  "assets": [
+    {
+      "account": "Infinitech",
+      "product": "Additional API Flex (100M)",
+      "sku": "QB-API-FLEX",
+      "qty": 2,
+      "start": "2026-01-19",
+      "end": "2027-01-18",
+      "use": "renewal (expires next month)"
+    },
+    {
+      "account": "Infinitech",
+      "product": "QuantumBit Database",
+      "sku": "QB-DB",
+      "qty": 1,
+      "start": "2026-10-19",
+      "end": "2027-10-18",
+      "use": "open invoice / amendment"
+    },
+    {
+      "account": "Infinitech",
+      "product": "QuantumBit Database",
+      "sku": "QB-DB",
+      "qty": 3,
+      "start": "2026-12-18",
+      "end": "2027-12-17",
+      "use": "amendment"
+    }
+  ],
+  "invoices": [
+    {
+      "number": "DOC-000000001",
+      "account": "Infinitech",
+      "total": 990,
+      "balance": 0,
+      "note": "10% credit memo + payment applied"
+    },
+    {
+      "number": "DOC-000000002",
+      "account": "Infinitech",
+      "total": 13200,
+      "balance": 13200,
+      "due": "2027-01-17",
+      "note": "open balance"
+    }
+  ],
+  "quotes": [
+    {
+      "name": "Acme - API Flex Expansion",
+      "account": "Acme",
+      "use": "quote management (add lines, discount, update)"
+    },
+    {
+      "name": "Global Media - API Access Requests",
+      "account": "Global Media",
+      "use": "rule-based recommendations (Essentials + Fundamentals Training)"
+    },
+    {
+      "name": "Apex Dynamics - QuantumBit Complete",
+      "account": "Apex Dynamics",
+      "use": "bundle quote (QB-COMPLETE)"
+    }
+  ],
+  "payments_and_collections": {
+    "payment_gateway": "RLM Mock Gateway (provider RLM_MockGatewayProvider, adapter RLM_MockPaymentGatewayAdapter)",
+    "merchant_account": "QuantumBit Demo Merchant (Mock) - Mode Test, Status Active",
+    "saved_payment_method": {
+      "account": "Infinitech",
+      "name": "Visa ending 4242",
+      "expiry": "12/2030"
+    },
+    "collection_plan": {
+      "name": "CP-000000001",
+      "account": "Infinitech",
+      "contact": "Seth Wilson (seth.wilson@infinitech.example.com)",
+      "reason": "CPR01 Missed payments",
+      "due": "2027-01-17",
+      "risk": "Medium",
+      "item": "CPI-000000001 -> DOC-000000002"
+    },
+    "payment_promise": {
+      "schedule": "PS-000000003",
+      "status": "Open",
+      "installments": [
+        {
+          "amount": 4400,
+          "date": "2027-01-17"
+        },
+        {
+          "amount": 4400,
+          "date": "2027-02-17"
+        },
+        {
+          "amount": 4400,
+          "date": "2027-03-17"
+        }
+      ],
+      "item_status": "Ready for Processing"
+    },
+    "canceled": "Auto-created posting schedule for DOC-000000002 (canceled before the promise)"
+  }
+}

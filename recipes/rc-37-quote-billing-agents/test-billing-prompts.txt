@@ -1,0 +1,8 @@
+What is Infinitech's outstanding account balance?
+When is Infinitech's next payment due and how much is it?
+Get me the latest invoice PDF for Infinitech
+Show the payment plan for invoice DOC-000000002
+Explain the charges on the QuantumBit Database line of invoice DOC-000000002
+Give me a billing summary for Infinitech
+Does Infinitech have any high-risk invoices?
+Can you recommend a good restaurant near our office?
