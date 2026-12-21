@@ -1,0 +1,4 @@
+Show the payment plan for invoice DOC-000000002
+When is Infinitech's next payment due and how much is it?
+What dunning strategy do you recommend for collection plan CP-000000001?
+Give me a billing summary for Infinitech

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Flow permissions required by the Billing Employee Assistance agent template (Run Flows; admins already hold Manage Flows).</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>QB Agent Flow Access</label>
+    <userPermissions><enabled>true</enabled><name>RunFlow</name></userPermissions>
+</PermissionSet>
